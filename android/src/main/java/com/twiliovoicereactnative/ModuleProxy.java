@@ -1,15 +1,36 @@
 package com.twiliovoicereactnative;
 
+import androidx.annotation.Nullable;
+
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.WritableMap;
 import com.twilio.voice.LogLevel;
 import com.twilio.voice.Voice;
+
+import java.util.UUID;
 
 class ModuleProxy {
   public interface UniversalPromise {
     void resolve(Object value);
     void rejectWithCode(int code, String message);
     void rejectWithName(String name, String message);
+  }
+
+  /**
+   * Rejects the promise with InvalidArgumentError and returns null when the
+   * string is null or not a UUID.
+   */
+  static @Nullable UUID parseUuid(@Nullable String uuidStr, UniversalPromise promise) {
+    if (null != uuidStr) {
+      try {
+        return UUID.fromString(uuidStr);
+      } catch (IllegalArgumentException ignored) {
+      }
+    }
+    promise.rejectWithName(
+      CommonConstants.ErrorCodeInvalidArgumentError,
+      String.format("\"%s\" is not a valid UUID.", uuidStr));
+    return null;
   }
 
   private static final SDKLog logger = new SDKLog(ModuleProxy.class);
