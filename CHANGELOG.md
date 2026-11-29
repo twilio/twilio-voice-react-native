@@ -1,4 +1,29 @@
+:warning: **Important**: If you are upgrading to version `1.9.0` or later, your application must use React Native 0.76 or later. Please refer to this [section](#190-in-progress) for more details.
+
 :warning: **Important**: If you are currently using a `2.0.0-preview.x` release and would like to migrate to `1.8.0` or later, please refer to this [section](#migrating-from-200-previewx) for more details.
+
+1.9.0 (In Progress)
+===================
+
+## Changes
+
+### React Native 0.76 or later
+
+The SDK now includes a TurboModule Codegen spec, and requires React Native
+0.76 or later. This release includes the following **breaking changes**.
+
+- **(Breaking)** Android applications on React Native versions earlier than
+  0.76 fail to build, on both the New Architecture and the legacy
+  architecture. The SDK now applies the React Native Gradle plugin, which runs
+  Codegen on the SDK during every Android build. Codegen in React Native
+  versions earlier than 0.76 does not support the SDK's spec.
+- **(Breaking)** iOS applications on React Native versions earlier than 0.76
+  fail to build when the New Architecture is enabled, because Codegen in those
+  versions does not support the SDK's spec.
+- **(Breaking)** Android applications whose Gradle build does not include the
+  React Native Gradle plugin fail to build with
+  `Plugin with id 'com.facebook.react' not found`. Applications created from
+  the React Native 0.71 or later template already include the plugin.
 
 1.8.2 (In Progress)
 ===================
