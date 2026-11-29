@@ -6,6 +6,7 @@
  */
 
 import { NativeModule } from './common';
+import { settleNativePromise } from './utility/nativePromise';
 import type { NativeAudioDeviceInfo } from './type/AudioDevice';
 import type { Uuid } from './type/common';
 
@@ -90,7 +91,7 @@ export class AudioDevice {
    *    - Rejects if the audio device cannot be selected.
    */
   async select(): Promise<void> {
-    await NativeModule.voice_selectAudioDevice(this.uuid);
+    await settleNativePromise(NativeModule.voice_selectAudioDevice(this.uuid));
   }
 }
 

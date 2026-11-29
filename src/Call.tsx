@@ -780,7 +780,7 @@ export class Call extends EventEmitter {
     const stats = await settleNativePromise(
       NativeModule.call_getStats(this._uuid)
     );
-    return stats;
+    return stats as RTCStats.StatsReport;
   }
 
   /**

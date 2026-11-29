@@ -11,16 +11,7 @@
 import { Constants } from '../constants';
 
 describe('common', () => {
-  /**
-   * A resolved native promise, in the shape `settleNativePromise` expects.
-   * Spelled out rather than imported so that this file does not depend on
-   * module state that `jest.resetModules` clears between cases.
-   */
-  const resolvedNativePromise = () =>
-    Promise.resolve({
-      promiseKeyStatus: 'promiseStatusValueResolved',
-      promiseKeyValue: undefined,
-    });
+  const resolvedNativePromise = () => Promise.resolve();
 
   const createSubscription = () => ({ remove: jest.fn() });
 
