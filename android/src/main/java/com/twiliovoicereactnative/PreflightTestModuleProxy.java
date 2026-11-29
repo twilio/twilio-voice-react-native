@@ -21,7 +21,10 @@ class PreflightTestModuleProxy {
   ) {
     logger.debug(String.format(".getPreflightRecord(%s)", uuidStr));
 
-    UUID uuid = UUID.fromString(uuidStr);
+    final UUID uuid = ModuleProxy.parseUuid(uuidStr, promise);
+    if (null == uuid) {
+      return;
+    }
 
     final PreflightTestRecordDatabase.PreflightTestRecord record = VoiceApplicationProxy
       .getPreflightTestRecordDatabase()

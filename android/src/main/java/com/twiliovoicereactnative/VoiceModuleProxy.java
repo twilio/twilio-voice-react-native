@@ -119,7 +119,7 @@ class VoiceModuleProxy {
     if (audioDevice == null) {
       final String warningMsg = this.reactApplicationContext
         .getString(R.string.missing_audiodevice_uuid, uuid);
-      promise.rejectWithName(CommonConstants.ErrorCodeInvalidArgumentError, warningMsg);
+      promise.rejectWithName(CommonConstants.ErrorCodeInvalidStateError, warningMsg);
       return;
     }
 

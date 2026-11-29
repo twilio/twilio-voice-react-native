@@ -1,5 +1,7 @@
 package com.twiliovoicereactnative;
 
+import androidx.annotation.Nullable;
+
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -29,21 +31,15 @@ import java.util.Set;
 public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSpec {
   private record PromiseAdapter(Promise promise) implements ModuleProxy.UniversalPromise {
     public void resolve(Object value) {
-      promise.resolve(
-        ReactNativeArgumentsSerializer.serializePromiseResolution(value)
-      );
+      promise.resolve(value);
     }
 
     public void rejectWithCode(int code, String message) {
-      promise.resolve(
-        ReactNativeArgumentsSerializer.serializePromiseErrorWithCode(code, message)
-      );
+      promise.reject(String.valueOf(code), message);
     }
 
     public void rejectWithName(String name, String message) {
-      promise.resolve(
-        ReactNativeArgumentsSerializer.serializePromiseErrorWithName(name, message)
-      );
+      promise.reject(name, message);
     }
   }
 
@@ -59,39 +55,36 @@ public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSp
     logger.log("instantiation of TwilioVoiceReactNativeModule");
 
     this.moduleProxy = new ModuleProxy(reactContext);
+    VoiceApplicationProxy.getJSEventEmitter().setModule(this);
   }
 
-
-  /**
-   * Invoked by React Native, necessary when passing this NativeModule to the constructor of a
-   * NativeEventEmitter on the JS layer.
-   * <p>
-   * Invoked when a listener is added to the NativeEventEmitter.
-   *
-   * @param eventName The string representation of the event.
-   */
-  @ReactMethod
-  public void addListener(String eventName) {
-    logger.debug(String.format("Calling addListener: %s", eventName));
+  @Override
+  public void invalidate() {
+    VoiceApplicationProxy.getJSEventEmitter().clearModule(this);
+    super.invalidate();
   }
 
   /**
-   * Invoked by React Native, necessary when passing this NativeModule to the constructor of a
-   * NativeEventEmitter on the JS layer.
-   * <p>
-   * Invoked when listeners are removed from the NativeEventEmitter.
-   *
-   * @param count The number of event listeners removed.
+   * The Codegen event emitter callback is set only on the New Architecture,
+   * and only once JavaScript loads this module. React Native never clears the
+   * callback, so the React instance must also still be active.
    */
-  @ReactMethod
-  public void removeListeners(Integer count) {
-    logger.debug("Calling removeListeners: " + count);
+  boolean canEmitScopeEvent() {
+    return null != mEventEmitterCallback &&
+      getReactApplicationContext().hasActiveReactInstance();
   }
 
-  @ReactMethod
-  public void testing_promiseReject(Promise promise) {
-    promise.reject("is this a code", "is this a message", new Error());
+  void emitScopeEvent(String scope, @Nullable ReadableMap params) {
+    switch (scope) {
+      case CommonConstants.ScopeVoice -> emitOnVoiceEvent(params);
+      case CommonConstants.ScopeCall -> emitOnCallEvent(params);
+      case CommonConstants.ScopeCallInvite -> emitOnCallInviteEvent(params);
+      case CommonConstants.ScopeCallMessage -> emitOnCallMessageEvent(params);
+      case CommonConstants.ScopePreflightTest -> emitOnPreflightTestEvent(params);
+      default -> logger.warning("emitScopeEvent: unknown scope " + scope);
+    }
   }
+
 
   /**
    * Call API
@@ -103,11 +96,6 @@ public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSp
   }
 
   @ReactMethod
-  public void call_getState(String uuid, Promise promise) {
-    this.moduleProxy.call.getState(uuid, new PromiseAdapter(promise));
-  }
-
-  @ReactMethod
   public void call_getStats(String uuid, Promise promise) {
     this.moduleProxy.call.getStats(uuid, new PromiseAdapter(promise));
   }
@@ -115,16 +103,6 @@ public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSp
   @ReactMethod
   public void call_hold(String uuid, boolean hold, Promise promise) {
     this.moduleProxy.call.hold(uuid, hold, new PromiseAdapter(promise));
-  }
-
-  @ReactMethod
-  public void call_isMuted(String uuid, Promise promise) {
-    this.moduleProxy.call.isMuted(uuid, new PromiseAdapter(promise));
-  }
-
-  @ReactMethod
-  public void call_isOnHold(String uuid, Promise promise) {
-    this.moduleProxy.call.isOnHold(uuid, new PromiseAdapter(promise));
   }
 
   @ReactMethod
@@ -461,7 +439,7 @@ public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSp
 
   private static void rejectUnsupportedPlatform(String method, Promise promise) {
     new PromiseAdapter(promise).rejectWithName(
-      "UnsupportedPlatformError",
+      CommonConstants.ErrorCodeUnsupportedPlatformError,
       method + " is not supported on Android");
   }
 
