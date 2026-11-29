@@ -40,22 +40,11 @@ export type NativePromise<T> = Promise<
 
 export interface TwilioVoiceReactNative extends NativeModulesStatic {
   /**
-   * Native types.
-   *
-   * The following event related functions are required by the React Native
-   * bindings.
-   */
-  addListener: (eventType: string) => void;
-  removeListeners: (count: number) => void;
-
-  /**
    * Call bindings.
    */
   call_disconnect(callUuid: Uuid): NativePromise<void>;
   call_getStats(callUuid: Uuid): NativePromise<RTCStats.StatsReport>;
   call_hold(callUuid: Uuid, hold: boolean): NativePromise<boolean>;
-  call_isOnHold(callUuid: Uuid): NativePromise<boolean>;
-  call_isMuted(callUuid: Uuid): NativePromise<boolean>;
   call_mute(callUuid: Uuid, mute: boolean): NativePromise<boolean>;
   call_postFeedback(
     callUuid: Uuid,
@@ -77,7 +66,6 @@ export interface TwilioVoiceReactNative extends NativeModulesStatic {
     callInviteUuid: Uuid,
     acceptOptions: CallInvite.AcceptOptions
   ): NativePromise<NativeCallInfo>;
-  callInvite_isValid(callInviteUuid: Uuid): NativePromise<boolean>;
   callInvite_reject(callInviteUuid: Uuid): NativePromise<void>;
   callInvite_sendMessage(
     callInviteUuid: Uuid,
