@@ -1,11 +1,8 @@
 package com.twiliovoicereactnative;
 
-import androidx.annotation.NonNull;
-
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
-import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
@@ -29,7 +26,7 @@ import java.util.Set;
 
 
 @ReactModule(name = TwilioVoiceReactNativeModule.NAME)
-public class TwilioVoiceReactNativeModule extends ReactContextBaseJavaModule {
+public class TwilioVoiceReactNativeModule extends NativeTwilioVoiceReactNativeSpec {
   private record PromiseAdapter(Promise promise) implements ModuleProxy.UniversalPromise {
     public void resolve(Object value) {
       promise.resolve(
@@ -89,12 +86,6 @@ public class TwilioVoiceReactNativeModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void removeListeners(Integer count) {
     logger.debug("Calling removeListeners: " + count);
-  }
-
-  @Override
-  @NonNull
-  public String getName() {
-    return NAME;
   }
 
   @ReactMethod
@@ -462,6 +453,53 @@ public class TwilioVoiceReactNativeModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void voice_unregister(String token, Promise promise) {
     this.moduleProxy.voice.unregister(token, new PromiseAdapter(promise));
+  }
+
+  /**
+   * iOS-only API
+   */
+
+  private static void rejectUnsupportedPlatform(String method, Promise promise) {
+    new PromiseAdapter(promise).rejectWithName(
+      "UnsupportedPlatformError",
+      method + " is not supported on Android");
+  }
+
+  @ReactMethod
+  public void callInvite_updateCallerHandle(String uuid, String handle, Promise promise) {
+    rejectUnsupportedPlatform("callInvite_updateCallerHandle", promise);
+  }
+
+  @ReactMethod
+  public void preflightTest_flushEvents(Promise promise) {
+    rejectUnsupportedPlatform("preflightTest_flushEvents", promise);
+  }
+
+  @ReactMethod
+  public void voice_connect_ios(
+    String accessToken,
+    ReadableMap params,
+    String contactHandle,
+    ReadableArray iceServers,
+    String iceTransportPolicy,
+    Promise promise
+  ) {
+    rejectUnsupportedPlatform("voice_connect_ios", promise);
+  }
+
+  @ReactMethod
+  public void voice_initializePushRegistry(Promise promise) {
+    rejectUnsupportedPlatform("voice_initializePushRegistry", promise);
+  }
+
+  @ReactMethod
+  public void voice_setCallKitConfiguration(ReadableMap configuration, Promise promise) {
+    rejectUnsupportedPlatform("voice_setCallKitConfiguration", promise);
+  }
+
+  @ReactMethod
+  public void voice_showNativeAvRoutePicker(Promise promise) {
+    rejectUnsupportedPlatform("voice_showNativeAvRoutePicker", promise);
   }
 
   private static IceOptions buildIceOptions(ReadableArray jsIceServers, String jsIceTransportPolicy) {
