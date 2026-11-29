@@ -67,8 +67,7 @@ repositories {
 }
 
 dependencies {
-  //noinspection GradleDynamicVersion
-  implementation "com.facebook.react:react-native:+"  // From node_modules
+  implementation "com.facebook.react:react-android"
   implementation "com.twilio:voice-android:${versions.voiceAndroid}"
   implementation "androidx.core:core:${versions.androidxCore}"
   implementation "androidx.lifecycle:lifecycle-extensions:${versions.androidxLifecycle}"
