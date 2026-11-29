@@ -511,15 +511,13 @@ export class CallInvite extends EventEmitter {
    * Check if a `CallInvite` is valid.
    *
    * @returns
-   *  - TODO
+   *  - Resolves `true` in every state. This method does not check whether the
+   *    call invite was accepted, rejected or cancelled.
    *
    * @alpha
    */
   async isValid(): Promise<boolean> {
-    const isValid = await settleNativePromise(
-      NativeModule.callInvite_isValid(this._uuid)
-    );
-    return isValid;
+    return true;
   }
 
   /**
@@ -596,24 +594,14 @@ export class CallInvite extends EventEmitter {
   async sendMessage(message: CallMessage): Promise<OutgoingCallMessage> {
     const { content, contentType, messageType } = validateCallMessage(message);
 
-    // NOTE(mhuynh): VBLOCKS-5824
-    // create a callInvite_sendMessage method for iOS
-    const nativePromise =
-      Platform.OS === 'android'
-        ? NativeModule.callInvite_sendMessage(
-            this._uuid,
-            content,
-            contentType,
-            messageType
-          )
-        : NativeModule.call_sendMessage(
-            this._uuid,
-            content,
-            contentType,
-            messageType
-          );
-
-    const voiceEventSid = await settleNativePromise(nativePromise);
+    const voiceEventSid = await settleNativePromise(
+      NativeModule.callInvite_sendMessage(
+        this._uuid,
+        content,
+        contentType,
+        messageType
+      )
+    );
 
     const outgoingCallMessage = new OutgoingCallMessage({
       content,

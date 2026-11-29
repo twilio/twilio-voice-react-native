@@ -8,6 +8,8 @@
  * unexercised.
  */
 
+import { Constants } from '../constants';
+
 describe('common', () => {
   /**
    * A resolved native promise, in the shape `settleNativePromise` expects.
@@ -20,39 +22,58 @@ describe('common', () => {
       promiseKeyValue: undefined,
     });
 
+  const createSubscription = () => ({ remove: jest.fn() });
+
   /**
-   * Passed in place of a native module to load `common` as it loads in an
-   * application whose native code is missing. `undefined` cannot be used: it
-   * selects the default parameter value.
+   * A native module as the legacy architecture exposes it, without Codegen
+   * emitters.
    */
-  const ABSENT = Symbol('absent native module');
+  const createLegacyModule = () => ({
+    __tag: 'native-module',
+    voice_setExpoVersion: jest.fn(resolvedNativePromise),
+  });
+
+  const codegenEmitterKeys = [
+    'onVoiceEvent',
+    'onCallEvent',
+    'onCallInviteEvent',
+    'onCallMessageEvent',
+    'onPreflightTestEvent',
+  ] as const;
+
+  /**
+   * A native module as the New Architecture exposes it, with Codegen emitters.
+   */
+  const createCodegenModule = () => ({
+    ...createLegacyModule(),
+    ...(Object.fromEntries(
+      codegenEmitterKeys.map((key) => [key, jest.fn(createSubscription)])
+    ) as Record<typeof codegenEmitterKeys[number], jest.Mock>),
+  });
 
   const loadCommon = (
     platform: 'android' | 'ios',
-    nativeModule: unknown = {
-      __tag: 'native-module',
-      voice_setExpoVersion: jest.fn(resolvedNativePromise),
-    }
+    nativeModule: unknown = createLegacyModule()
   ) => {
-    let emitterArgs: unknown[] = [];
+    const DeviceEventEmitter = { addListener: jest.fn(createSubscription) };
 
     jest.doMock('react-native', () => ({
       Platform: { OS: platform },
-      NativeModules: {
-        ...(nativeModule === ABSENT
-          ? {}
-          : { TwilioVoiceReactNative: nativeModule }),
-      },
-      NativeEventEmitter: class {
-        constructor(...args: unknown[]) {
-          emitterArgs = args;
-        }
-      },
+      TurboModuleRegistry: { get: jest.fn(() => nativeModule) },
+      DeviceEventEmitter,
     }));
 
     const mod = require('../common');
-    return { mod, getEmitterArgs: () => emitterArgs };
+    return { mod, DeviceEventEmitter };
   };
+
+  const scopes = [
+    [Constants.ScopeVoice, 'onVoiceEvent'],
+    [Constants.ScopeCall, 'onCallEvent'],
+    [Constants.ScopeCallInvite, 'onCallInviteEvent'],
+    [Constants.ScopeCallMessage, 'onCallMessageEvent'],
+    [Constants.ScopePreflightTest, 'onPreflightTestEvent'],
+  ] as const;
 
   beforeEach(() => {
     jest.resetModules();
@@ -63,20 +84,68 @@ describe('common', () => {
   });
 
   describe.each(['android', 'ios'] as const)('on %s', (platform) => {
-    it('resolves the native module from NativeModules', () => {
+    it('resolves the native module from TurboModuleRegistry', () => {
       const { mod } = loadCommon(platform);
       expect(mod.NativeModule.__tag).toBe('native-module');
-    });
-
-    it('constructs the event emitter with the native module', () => {
-      const { mod, getEmitterArgs } = loadCommon(platform);
-      expect(mod.NativeEventEmitter).toBeDefined();
-      expect(getEmitterArgs()).toStrictEqual([mod.NativeModule]);
     });
 
     it('re-exports Platform', () => {
       const { mod } = loadCommon(platform);
       expect(mod.Platform.OS).toBe(platform);
+    });
+
+    describe('with Codegen emitters', () => {
+      it.each(scopes)(
+        'subscribes to %s through %s only',
+        (scope, emitterKey) => {
+          const nativeModule = createCodegenModule();
+          const { mod, DeviceEventEmitter } = loadCommon(
+            platform,
+            nativeModule
+          );
+          const listener = jest.fn();
+
+          const subscription = mod.NativeEventEmitter.addListener(
+            scope,
+            listener
+          );
+
+          const emitter = nativeModule[emitterKey];
+          expect(emitter).toHaveBeenCalledTimes(1);
+          expect(emitter).toHaveBeenCalledWith(listener);
+          expect(subscription).toBe(jest.mocked(emitter).mock.results[0].value);
+          codegenEmitterKeys
+            .filter((key) => key !== emitterKey)
+            .forEach((key) => {
+              expect(nativeModule[key]).not.toHaveBeenCalled();
+            });
+          expect(DeviceEventEmitter.addListener).not.toHaveBeenCalled();
+        }
+      );
+    });
+
+    describe('without Codegen emitters', () => {
+      it.each(scopes)(
+        'subscribes to %s through DeviceEventEmitter',
+        (scope) => {
+          const { mod, DeviceEventEmitter } = loadCommon(platform);
+          const listener = jest.fn();
+
+          const subscription = mod.NativeEventEmitter.addListener(
+            scope,
+            listener
+          );
+
+          expect(DeviceEventEmitter.addListener).toHaveBeenCalledTimes(1);
+          expect(DeviceEventEmitter.addListener).toHaveBeenCalledWith(
+            scope,
+            listener
+          );
+          expect(subscription).toBe(
+            DeviceEventEmitter.addListener.mock.results[0].value
+          );
+        }
+      );
     });
   });
 
@@ -88,8 +157,6 @@ describe('common', () => {
     expect(android.mod.NativeModule.__tag).toStrictEqual(
       ios.mod.NativeModule.__tag
     );
-    expect(android.getEmitterArgs()).toStrictEqual([android.mod.NativeModule]);
-    expect(ios.getEmitterArgs()).toStrictEqual([ios.mod.NativeModule]);
   });
 
   it('re-exports getExpoVersion', () => {
@@ -118,16 +185,13 @@ describe('common', () => {
   });
 
   /**
-   * Casting an absent module to the present type left the first symptom as a
-   * bare `TypeError` naming a property, on the platform where React Native
-   * stays silent about it: its own invariant fires on iOS but the branch that
-   * would warn is skipped for `undefined` on Android.
+   * `TurboModuleRegistry.get` returns `null` when the native code is missing.
    */
   describe.each(['android', 'ios'] as const)(
     'with no native module, on %s',
     (platform) => {
       it('throws naming the cause', () => {
-        expect(() => loadCommon(platform, ABSENT)).toThrow(
+        expect(() => loadCommon(platform, null)).toThrow(
           /native module could not be found/
         );
       });
@@ -135,7 +199,7 @@ describe('common', () => {
       it('lists what to check', () => {
         let error: Error | undefined;
         try {
-          loadCommon(platform, ABSENT);
+          loadCommon(platform, null);
         } catch (e) {
           error = e as Error;
         }
@@ -151,7 +215,7 @@ describe('common', () => {
       it('is an InvalidStateError', () => {
         let error: Error | undefined;
         try {
-          loadCommon(platform, ABSENT);
+          loadCommon(platform, null);
         } catch (e) {
           error = e as Error;
         }

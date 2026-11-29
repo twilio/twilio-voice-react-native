@@ -58,8 +58,6 @@ export const NativeModule = {
   call_hold: jest.fn((_uuid: Uuid, hold: boolean) =>
     Promise.resolve(mockNativePromiseResolutionValue(hold))
   ),
-  call_isMuted: createMockWithResolvedValue(false),
-  call_isOnHold: createMockWithResolvedValue(false),
   call_mute: jest.fn((_uuid: Uuid, mute: boolean) =>
     Promise.resolve(mockNativePromiseResolutionValue(mute))
   ),
@@ -73,7 +71,6 @@ export const NativeModule = {
    * Call Invite Mocks
    */
   callInvite_accept: createMockWithResolvedValue(createNativeCallInfo()),
-  callInvite_isValid: createMockWithResolvedValue(false),
   callInvite_reject: createMockWithResolvedValue(undefined),
   callInvite_sendMessage: createMockWithResolvedValue(
     'mock-nativemodule-tracking-id'
