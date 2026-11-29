@@ -4,8 +4,7 @@ import {
   createMockNativeCallInviteEvents,
 } from '../__mocks__/CallInvite';
 import {
-  mockNativePromiseRejectionWithCodeValue,
-  mockNativePromiseResolutionValue,
+  createNativeRejection,
   NativeEventEmitter as MockNativeEventEmitterType,
 } from '../__mocks__/common';
 import { Call } from '../Call';
@@ -300,14 +299,11 @@ describe('CallInvite class', () => {
         CallInvite.State.Pending
       );
 
-      const errorPayload = mockNativePromiseRejectionWithCodeValue(
-        31401,
-        'Missing permissions.'
-      );
-
       jest
         .mocked(NativeModule.callInvite_accept)
-        .mockResolvedValueOnce(errorPayload);
+        .mockRejectedValueOnce(
+          createNativeRejection('31401', 'Missing permissions.')
+        );
 
       expect.assertions(1);
       await callPromise.accept(acceptOptions).catch((error) => {
@@ -382,7 +378,7 @@ describe('CallInvite class', () => {
 
       expect(MockNativeModule.callInvite_accept).not.toHaveBeenCalled();
 
-      settle(mockNativePromiseResolutionValue(undefined));
+      settle(undefined);
       await acceptPromise;
 
       expect(MockNativeModule.callInvite_accept).toHaveBeenCalledTimes(1);
@@ -404,11 +400,8 @@ describe('CallInvite class', () => {
     it('accepts when the expo version binding rejects with a code', async () => {
       jest
         .mocked(MockNativeModule.voice_setExpoVersion)
-        .mockResolvedValueOnce(
-          mockNativePromiseRejectionWithCodeValue(
-            31401,
-            'mock expo version failure'
-          )
+        .mockRejectedValueOnce(
+          createNativeRejection('31401', 'mock expo version failure')
         );
 
       await new CallInvite(

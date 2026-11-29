@@ -21,7 +21,10 @@ import type { TwilioError } from './error/TwilioError';
 import { UnsupportedPlatformError } from './error/UnsupportedPlatformError';
 import { constructTwilioError } from './error/utility';
 import { PreflightTest } from './PreflightTest';
-import type { NativeAudioDeviceInfo } from './type/AudioDevice';
+import type {
+  NativeAudioDeviceInfo,
+  NativeAudioDevicesInfo,
+} from './type/AudioDevice';
 import type { NativeCallInfo } from './type/Call';
 import type { NativeCallInviteInfo } from './type/CallInvite';
 import type { CallKit } from './type/CallKit';
@@ -350,15 +353,15 @@ export class Voice extends EventEmitter {
     iceServers: IceServer[] | undefined,
     iceTransportPolicy: IceTransportPolicy | undefined
   ) {
-    const callInfo = await settleNativePromise(
+    const callInfo = (await settleNativePromise(
       NativeModule.voice_connect_android(
         token,
         params,
-        notificationDisplayName,
-        iceServers,
-        iceTransportPolicy
+        notificationDisplayName ?? null,
+        iceServers ?? null,
+        iceTransportPolicy ?? null
       )
-    );
+    )) as NativeCallInfo;
 
     return new Call(callInfo);
   }
@@ -376,15 +379,15 @@ export class Voice extends EventEmitter {
     const parsedContactHandle =
       contactHandle === '' ? 'Default Contact' : contactHandle;
 
-    const callInfo = await settleNativePromise(
+    const callInfo = (await settleNativePromise(
       NativeModule.voice_connect_ios(
         token,
         params,
         parsedContactHandle,
-        iceServers,
-        iceTransportPolicy
+        iceServers ?? null,
+        iceTransportPolicy ?? null
       )
-    );
+    )) as NativeCallInfo;
 
     return new Call(callInfo);
   }
@@ -640,7 +643,9 @@ export class Voice extends EventEmitter {
    *  - Resolves with a mapping of `Uuid`s to {@link (Call:class)}s.
    */
   async getCalls(): Promise<ReadonlyMap<Uuid, Call>> {
-    const callInfos = await settleNativePromise(NativeModule.voice_getCalls());
+    const callInfos = (await settleNativePromise(
+      NativeModule.voice_getCalls()
+    )) as NativeCallInfo[];
 
     const callsMap = new Map<Uuid, Call>(
       callInfos.map((callInfo: NativeCallInfo) => [
@@ -664,9 +669,9 @@ export class Voice extends EventEmitter {
    *  - Resolves with a mapping of `Uuid`s to {@link (CallInvite:class)}s.
    */
   async getCallInvites(): Promise<ReadonlyMap<Uuid, CallInvite>> {
-    const callInviteInfos = await settleNativePromise(
+    const callInviteInfos = (await settleNativePromise(
       NativeModule.voice_getCallInvites()
-    );
+    )) as NativeCallInviteInfo[];
 
     const callInvitesMap = new Map<Uuid, CallInvite>(
       callInviteInfos.map((callInviteInfo: NativeCallInviteInfo) => [
@@ -750,7 +755,9 @@ export class Voice extends EventEmitter {
     const {
       audioDevices: audioDeviceInfos,
       selectedDevice: selectedDeviceInfo,
-    } = await settleNativePromise(NativeModule.voice_getAudioDevices());
+    } = (await settleNativePromise(
+      NativeModule.voice_getAudioDevices()
+    )) as NativeAudioDevicesInfo;
 
     const audioDevices = audioDeviceInfos.map(
       (audioDeviceInfo: NativeAudioDeviceInfo) =>
@@ -897,7 +904,9 @@ export class Voice extends EventEmitter {
    * - Rejects if the template was unable to be set.
    */
   async setIncomingCallContactHandleTemplate(template?: string): Promise<void> {
-    await NativeModule.voice_setIncomingCallContactHandleTemplate(template);
+    await settleNativePromise(
+      NativeModule.voice_setIncomingCallContactHandleTemplate(template ?? null)
+    );
   }
 
   /**

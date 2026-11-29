@@ -9,7 +9,7 @@ import * as ReactNative from 'react-native';
 import { Constants } from './constants';
 import { InvalidStateError } from './error/InvalidStateError';
 import spec from './specs/NativeTwilioVoiceReactNative';
-import type { TwilioVoiceReactNative as TwilioVoiceReactNativeType } from './type/NativeModule';
+import type { Spec } from './specs/NativeTwilioVoiceReactNative';
 import { getExpoVersion } from './utility/expoVersion';
 import { settleNativePromise } from './utility/nativePromise';
 
@@ -40,11 +40,7 @@ if (spec == null) {
   );
 }
 
-/**
- * Native code still resolves the envelopes that `settleNativePromise` expects,
- * so the native module keeps the hand-written type until VBLOCKS-7669.
- */
-export const NativeModule = spec as unknown as TwilioVoiceReactNativeType;
+export const NativeModule: Spec = spec;
 
 const codegenEmitterKeys = {
   [Constants.ScopeVoice]: 'onVoiceEvent',
@@ -108,7 +104,7 @@ export function recordExpoVersion(): Promise<void> {
   if (typeof expoVersionPromise === 'undefined') {
     expoVersionPromise = (async () => {
       await settleNativePromise(
-        NativeModule.voice_setExpoVersion(getExpoVersion())
+        NativeModule.voice_setExpoVersion(getExpoVersion() ?? null)
       );
     })().catch(() => undefined);
   }

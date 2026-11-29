@@ -22,11 +22,7 @@ import type { NativeVoiceEventType } from '../type/Voice';
 import * as PreflightTestOptionsModule from '../utility/preflightTestOptions';
 import * as IceOptionsModule from '../utility/IceOptions';
 import { Voice } from '../Voice';
-import {
-  mockNativePromiseResolutionValue,
-  mockNativePromiseRejectionWithCodeValue,
-  mockNativePromiseRejectionWithNameValue,
-} from '../__mocks__/common';
+import { createNativeRejection } from '../__mocks__/common';
 
 const MockNativeEventEmitter =
   NativeEventEmitter as unknown as typeof MockNativeEventEmitterType;
@@ -96,7 +92,7 @@ function deferSetExpoVersion() {
 
   return {
     resolve: () => {
-      settle(mockNativePromiseResolutionValue(undefined));
+      settle(undefined);
       return flushPromises();
     },
   };
@@ -158,7 +154,7 @@ describe('Voice class', () => {
         new Voice();
         expect(
           jest.mocked(MockNativeModule.voice_setExpoVersion).mock.calls
-        ).toEqual([[undefined]]);
+        ).toEqual([[null]]);
       });
     });
   });
@@ -428,11 +424,8 @@ describe('Voice class', () => {
         async () => {
           jest
             .mocked(MockNativeModule.voice_setExpoVersion)
-            .mockResolvedValueOnce(
-              mockNativePromiseRejectionWithCodeValue(
-                31401,
-                'mock expo version failure'
-              )
+            .mockRejectedValueOnce(
+              createNativeRejection('31401', 'mock expo version failure')
             );
 
           await new Voice().connect(token, options);
@@ -650,13 +643,7 @@ describe('Voice class', () => {
             expect(
               jest.mocked(MockNativeModule.voice_connect_android).mock.calls
             ).toEqual([
-              [
-                token,
-                options.params,
-                undefined,
-                iceServers,
-                iceTransportPolicy,
-              ],
+              [token, options.params, null, iceServers, iceTransportPolicy],
             ]);
           });
         });
@@ -706,7 +693,7 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_android).mock.calls
-          ).toEqual([[token, options.params]]);
+          ).toEqual([[token, options.params, null, null, null]]);
           expect(
             jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
           ).toEqual([]);
@@ -714,15 +701,14 @@ describe('Voice class', () => {
 
         it('rejects when the native layer rejects', async () => {
           const someMockErrorMessage = 'some mock error message';
-          const someMockErrorCode = 31401;
-          const someMockError = mockNativePromiseRejectionWithCodeValue(
-            someMockErrorCode,
+          const someMockError = createNativeRejection(
+            '31401',
             someMockErrorMessage
           );
 
           jest
             .mocked(MockNativeModule.voice_connect_android)
-            .mockResolvedValueOnce(someMockError);
+            .mockRejectedValueOnce(someMockError);
 
           expect.assertions(1);
           await new Voice().connect(token).catch((error) => {
@@ -735,7 +721,7 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_android).mock.calls
-          ).toEqual([[token, {}]]);
+          ).toEqual([[token, {}, null, null, null]]);
         });
 
         it('defaults params to "{}" when params is explicitly undefined', async () => {
@@ -743,7 +729,7 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_android).mock.calls
-          ).toEqual([[token, {}]]);
+          ).toEqual([[token, {}, null, null, null]]);
         });
       });
 
@@ -756,7 +742,9 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-          ).toEqual([[token, options.params, options.contactHandle]]);
+          ).toEqual([
+            [token, options.params, options.contactHandle, null, null],
+          ]);
           expect(
             jest.mocked(MockNativeModule.voice_connect_android).mock.calls
           ).toEqual([]);
@@ -770,7 +758,7 @@ describe('Voice class', () => {
             await new Voice().connect(token, options);
             expect(
               jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-            ).toEqual([[token, options.params, 'Default Contact']]);
+            ).toEqual([[token, options.params, 'Default Contact', null, null]]);
           }
         );
 
@@ -781,7 +769,7 @@ describe('Voice class', () => {
             await new Voice().connect(token, options);
             expect(
               jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-            ).toEqual([[token, options.params, 'Default Contact']]);
+            ).toEqual([[token, options.params, 'Default Contact', null, null]]);
           }
         );
 
@@ -793,7 +781,7 @@ describe('Voice class', () => {
             await new Voice().connect(token, options);
             expect(
               jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-            ).toEqual([[token, options.params, 'Default Contact']]);
+            ).toEqual([[token, options.params, 'Default Contact', null, null]]);
           }
         );
 
@@ -813,7 +801,7 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-          ).toEqual([[token, {}, options.contactHandle]]);
+          ).toEqual([[token, {}, options.contactHandle, null, null]]);
         });
 
         it('defaults params to "{}" when params is explicitly undefined', async () => {
@@ -821,7 +809,7 @@ describe('Voice class', () => {
           await new Voice().connect(token, options);
           expect(
             jest.mocked(MockNativeModule.voice_connect_ios).mock.calls
-          ).toEqual([[token, {}, options.contactHandle]]);
+          ).toEqual([[token, {}, options.contactHandle, null, null]]);
         });
       });
 
@@ -994,11 +982,8 @@ describe('Voice class', () => {
       it('registers when the expo version binding rejects with a code', async () => {
         jest
           .mocked(MockNativeModule.voice_setExpoVersion)
-          .mockResolvedValueOnce(
-            mockNativePromiseRejectionWithCodeValue(
-              31401,
-              'mock expo version failure'
-            )
+          .mockRejectedValueOnce(
+            createNativeRejection('31401', 'mock expo version failure')
           );
 
         await new Voice().register('mock-voice-token');
@@ -1052,11 +1037,8 @@ describe('Voice class', () => {
       it('unregisters when the expo version binding rejects with a code', async () => {
         jest
           .mocked(MockNativeModule.voice_setExpoVersion)
-          .mockResolvedValueOnce(
-            mockNativePromiseRejectionWithCodeValue(
-              31401,
-              'mock expo version failure'
-            )
+          .mockRejectedValueOnce(
+            createNativeRejection('31401', 'mock expo version failure')
           );
 
         await new Voice().unregister('mock-voice-token');
@@ -1093,12 +1075,10 @@ describe('Voice class', () => {
       it('returns undefined when the native selected audio device info is undefined', async () => {
         jest
           .mocked(MockNativeModule.voice_getAudioDevices)
-          .mockResolvedValueOnce(
-            mockNativePromiseResolutionValue({
-              ...createNativeAudioDevicesInfo(),
-              selectedDevice: undefined,
-            })
-          );
+          .mockResolvedValueOnce({
+            ...createNativeAudioDevicesInfo(),
+            selectedDevice: undefined,
+          });
 
         const { selectedDevice } = await new Voice().getAudioDevices();
 
@@ -1190,11 +1170,8 @@ describe('Voice class', () => {
         jest.spyOn(Platform, 'OS', 'get').mockReturnValue('ios');
         jest
           .mocked(MockNativeModule.voice_setExpoVersion)
-          .mockResolvedValueOnce(
-            mockNativePromiseRejectionWithCodeValue(
-              31401,
-              'mock expo version failure'
-            )
+          .mockRejectedValueOnce(
+            createNativeRejection('31401', 'mock expo version failure')
           );
 
         await new Voice().initializePushRegistry();
@@ -1247,7 +1224,7 @@ describe('Voice class', () => {
           jest.mocked(
             MockNativeModule.voice_setIncomingCallContactHandleTemplate
           ).mock.calls
-        ).toEqual([[]]);
+        ).toEqual([[null]]);
       });
 
       it('returns a Promise<void>', async () => {
@@ -1298,11 +1275,8 @@ describe('Voice class', () => {
       it('runs when the expo version binding rejects with a code', async () => {
         jest
           .mocked(MockNativeModule.voice_setExpoVersion)
-          .mockResolvedValueOnce(
-            mockNativePromiseRejectionWithCodeValue(
-              31401,
-              'mock expo version failure'
-            )
+          .mockRejectedValueOnce(
+            createNativeRejection('31401', 'mock expo version failure')
           );
 
         await new Voice().runPreflight('token');
@@ -1354,13 +1328,13 @@ describe('Voice class', () => {
       });
 
       it('rejects with a TwilioError', async () => {
-        const errorPayload = mockNativePromiseRejectionWithCodeValue(
-          20101,
+        const errorPayload = createNativeRejection(
+          '20101',
           'mock error messsage about invalid access token'
         );
         jest
           .spyOn(NativeModule, 'voice_runPreflight')
-          .mockResolvedValueOnce(errorPayload);
+          .mockRejectedValueOnce(errorPayload);
 
         const result = await new Voice()
           .runPreflight('token')
@@ -1380,13 +1354,13 @@ describe('Voice class', () => {
       });
 
       it('rejects with a InvalidStateError', async () => {
-        const errorPayload = mockNativePromiseRejectionWithNameValue(
+        const errorPayload = createNativeRejection(
           Constants.ErrorCodeInvalidStateError,
           'some mock error message about invalid state'
         );
         jest
           .spyOn(NativeModule, 'voice_runPreflight')
-          .mockResolvedValueOnce(errorPayload);
+          .mockRejectedValueOnce(errorPayload);
 
         const result = await new Voice()
           .runPreflight('token')
@@ -1406,13 +1380,13 @@ describe('Voice class', () => {
       });
 
       it('rejects with a InvalidArgumentError', async () => {
-        const errorPayload = mockNativePromiseRejectionWithNameValue(
+        const errorPayload = createNativeRejection(
           Constants.ErrorCodeInvalidArgumentError,
           'some mock error message about invalid arugments'
         );
         jest
           .spyOn(NativeModule, 'voice_runPreflight')
-          .mockResolvedValue(errorPayload);
+          .mockRejectedValueOnce(errorPayload);
 
         const result = await new Voice()
           .runPreflight('token')

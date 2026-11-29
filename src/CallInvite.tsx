@@ -24,6 +24,7 @@ import type {
   NativeCallInviteCancelledEvent,
   NativeCallInviteMessageReceivedEvent,
 } from './type/CallInvite';
+import type { NativeCallInfo } from './type/Call';
 import type { CustomParameters, Uuid } from './type/common';
 import type { IceServer, IceTransportPolicy } from './type/Ice';
 import { CallMessage, validateCallMessage } from './CallMessage/CallMessage';
@@ -483,9 +484,9 @@ export class CallInvite extends EventEmitter {
      */
     await recordExpoVersion();
 
-    const callInfo = await settleNativePromise(
+    const callInfo = (await settleNativePromise(
       NativeModule.callInvite_accept(this._uuid, options)
-    );
+    )) as NativeCallInfo;
 
     return new Call(callInfo);
   }
@@ -504,7 +505,7 @@ export class CallInvite extends EventEmitter {
       );
     }
 
-    await NativeModule.callInvite_reject(this._uuid);
+    await settleNativePromise(NativeModule.callInvite_reject(this._uuid));
   }
 
   /**
