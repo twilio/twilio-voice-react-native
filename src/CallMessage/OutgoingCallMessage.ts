@@ -280,14 +280,15 @@ export async function sendOutgoingCallMessage(
   sendNativeMessage: () => Promise<string>
 ): Promise<OutgoingCallMessage> {
   let outgoingCallMessage: OutgoingCallMessage | undefined;
-  let heldEvents: NativeCallMessageEvent[] | undefined = [];
+  let isHolding = true;
+  const heldEvents: NativeCallMessageEvent[] = [];
   const handleNativeEvent = (nativeCallMessageEvent: NativeCallMessageEvent) =>
     outgoingCallMessage?.['_handleNativeEvent'](nativeCallMessageEvent);
 
   const subscription = NativeEventEmitter.addListener(
     Constants.ScopeCallMessage,
     (nativeCallMessageEvent: NativeCallMessageEvent) => {
-      if (heldEvents) {
+      if (isHolding) {
         heldEvents.push(nativeCallMessageEvent);
       } else {
         handleNativeEvent(nativeCallMessageEvent);
@@ -309,9 +310,8 @@ export async function sendOutgoingCallMessage(
   );
 
   setTimeout(() => {
-    const events = heldEvents ?? [];
-    heldEvents = undefined;
-    events.forEach(handleNativeEvent);
+    isHolding = false;
+    heldEvents.forEach(handleNativeEvent);
   });
 
   return outgoingCallMessage;

@@ -410,7 +410,7 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         NSLog(@"Failed to override output port: %@", outputError);
         // Outside a call the session is not in the play-and-record category,
         // and the speaker override fails with OSStatus -50.
-        if (reason && outputOverride == AVAudioSessionPortOverrideSpeaker && self.callMap.count == 0) {
+        if (reason && outputError.code == -50 && outputOverride == AVAudioSessionPortOverrideSpeaker && self.callMap.count == 0) {
             *reason = @"The speaker cannot be selected without an active call";
         }
         return NO;
