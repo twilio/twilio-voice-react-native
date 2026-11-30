@@ -95,7 +95,12 @@ export class MockNativeEventEmitter extends EventEmitter {
       const spy = jest.fn(fn);
       super.addListener(event, spy, context);
       this.addListenerSpies.push([event, spy]);
-      return this;
+      // The real emitter returns a subscription, not the emitter.
+      return {
+        remove: jest.fn(() => {
+          this.removeListener(event, spy, context);
+        }),
+      } as unknown as this;
     }
   );
 

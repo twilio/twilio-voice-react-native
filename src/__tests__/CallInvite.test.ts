@@ -35,6 +35,13 @@ jest.mock('../error/InvalidStateError', () => ({
 }));
 jest.mock('../CallMessage/OutgoingCallMessage', () => ({
   OutgoingCallMessage: (MockOutgoingCallMessage = jest.fn()),
+  sendOutgoingCallMessage: jest.fn(
+    async (messageInfo: object, sendNativeMessage: () => Promise<string>) =>
+      new MockOutgoingCallMessage({
+        ...messageInfo,
+        voiceEventSid: await sendNativeMessage(),
+      })
+  ),
 }));
 
 beforeEach(() => {

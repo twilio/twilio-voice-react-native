@@ -29,7 +29,10 @@ import type { CustomParameters, Uuid } from './type/common';
 import type { IceServer, IceTransportPolicy } from './type/Ice';
 import { CallMessage, validateCallMessage } from './CallMessage/CallMessage';
 import { IncomingCallMessage } from './CallMessage/IncomingCallMessage';
-import { OutgoingCallMessage } from './CallMessage/OutgoingCallMessage';
+import {
+  OutgoingCallMessage,
+  sendOutgoingCallMessage,
+} from './CallMessage/OutgoingCallMessage';
 import { Constants } from './constants';
 import { settleNativePromise } from './utility/nativePromise';
 import {
@@ -595,23 +598,16 @@ export class CallInvite extends EventEmitter {
   async sendMessage(message: CallMessage): Promise<OutgoingCallMessage> {
     const { content, contentType, messageType } = validateCallMessage(message);
 
-    const voiceEventSid = await settleNativePromise(
-      NativeModule.callInvite_sendMessage(
-        this._uuid,
-        content,
-        contentType,
-        messageType
+    return sendOutgoingCallMessage({ content, contentType, messageType }, () =>
+      settleNativePromise(
+        NativeModule.callInvite_sendMessage(
+          this._uuid,
+          content,
+          contentType,
+          messageType
+        )
       )
     );
-
-    const outgoingCallMessage = new OutgoingCallMessage({
-      content,
-      contentType,
-      messageType,
-      voiceEventSid,
-    });
-
-    return outgoingCallMessage;
   }
 
   /**
