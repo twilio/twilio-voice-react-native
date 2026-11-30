@@ -38,6 +38,14 @@ reject with an `InvalidStateError` instead.
   - On iOS, when the audio session refuses the route.
 - **(Breaking)** `CallInvite.reject()` rejects when no native call invite
   matches the `CallInvite` uuid.
+- **(Breaking)** On Android, a method rejects with an `InvalidStateError`
+  instead of an `InvalidArgumentError` when no native call or call invite
+  matches the uuid. iOS already rejected with an `InvalidStateError` in this
+  case. This applies to `Call.disconnect()`, `Call.getStats()`, `Call.hold()`,
+  `Call.mute()`, `Call.postFeedback()`, `Call.sendDigits()`,
+  `Call.sendMessage()`, `CallInvite.accept()` and `CallInvite.sendMessage()`.
+  Android still rejects with an `InvalidArgumentError` when the uuid is not a
+  valid UUID string.
 - **(Known issue)** On iOS, selecting the speaker while no call is in progress
   rejects, because the audio session can only route to the speaker during a
   call. Earlier versions resolved in this case without routing to the speaker.
