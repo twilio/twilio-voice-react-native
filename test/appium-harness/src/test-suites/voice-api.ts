@@ -145,13 +145,16 @@ const STEPS: Array<Step<Voice>> = [
   },
   // The selection is read back only on Android. On iOS with no call in
   // progress, selecting does not move the route, so the selection read back is
-  // still the previous device (VBLOCKS-7216). `select-audio-device-while-connected`
-  // in `call-controls-test` reads the selection back on iOS during a call.
+  // still the previous device. Selecting the speaker rejects, because the audio
+  // session cannot route to the speaker outside a call (VBLOCKS-7216).
+  // `select-audio-device-while-connected` in `call-controls-test` reads the
+  // selection back on iOS during a call.
   {
     name: 'select-audio-device',
     description:
       'selecting each audio device resolves, leaves the reported device list ' +
-      'unchanged, and on Android is reflected by getAudioDevices',
+      'unchanged, and on Android is reflected by getAudioDevices. On iOS, ' +
+      'selecting the speaker rejects with an InvalidStateError',
     run: async (voice, log) => {
       const initial = await voice.getAudioDevices();
 
@@ -175,6 +178,28 @@ const STEPS: Array<Step<Voice>> = [
       // route.
       try {
         for (const audioDevice of initial.audioDevices) {
+          if (
+            Platform.OS === 'ios' &&
+            audioDevice.type === AudioDevice.Type.Speaker
+          ) {
+            const result = await safelySettlePromise(audioDevice.select());
+
+            expect(
+              result.status,
+              `selecting "${audioDevice.name}" with no call in progress`,
+            ).toBe('rejected');
+            const error =
+              result.status === 'rejected' ? result.error : undefined;
+            expect(error, 'the rejection reason').toBeInstanceOf(
+              TwilioErrors.InvalidStateError,
+            );
+            expect(
+              (error as Error | undefined)?.message,
+              'the rejection message',
+            ).toMatch('without an active call');
+            continue;
+          }
+
           await audioDevice.select();
           await delay(AUDIO_DEVICE_SETTLE_DELAY_MS);
 
