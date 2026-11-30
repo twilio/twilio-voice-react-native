@@ -25,6 +25,24 @@ The SDK now includes a TurboModule Codegen spec, and requires React Native
   `Plugin with id 'com.facebook.react' not found`. Applications created from
   the React Native 0.71 or later template already include the plugin.
 
+### Native failures now reject
+
+Earlier versions resolved `AudioDevice.select()` and `CallInvite.reject()` even
+when the native layer failed, and discarded the failure. These methods now
+reject with an `InvalidStateError` instead.
+
+- **(Breaking)** `AudioDevice.select()` rejects when the audio device cannot be
+  selected. Earlier versions resolved, and the selection silently did not
+  apply. `AudioDevice.select()` rejects in the following cases.
+  - On both platforms, when no audio device matches the `AudioDevice` uuid.
+  - On iOS, when the audio session refuses the route.
+- **(Breaking)** `CallInvite.reject()` rejects when no native call invite
+  matches the `CallInvite` uuid.
+- **(Known issue)** On iOS, selecting the speaker while no call is in progress
+  rejects, because the audio session can only route to the speaker during a
+  call. Earlier versions resolved in this case without routing to the speaker.
+  Select the speaker during a call instead.
+
 ## Fixes
 
 ### Platform Specific Fixes
