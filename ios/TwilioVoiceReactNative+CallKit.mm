@@ -5,15 +5,15 @@
 //  Copyright © 2022 Twilio, Inc. All rights reserved.
 //
 
-@import CallKit;
-@import TwilioVoice;
+#import <CallKit/CallKit.h>
+#import <TwilioVoice/TwilioVoice.h>
 
 #import "TwilioVoiceReactNative.h"
 #import "TwilioVoiceReactNativeConstants.h"
 
 NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native";
 
-@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, TVOCallDelegate, AVAudioPlayerDelegate>
+@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, TVOCallDelegate, TVOCallMessageDelegate, AVAudioPlayerDelegate>
 
 @end
 
@@ -66,9 +66,9 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
     self.callKitCallController = [CXCallController new];
 }
 
-- (NSString *)getDisplayName:(NSString *)template
+- (NSString *)getDisplayName:(NSString *)contactHandleTemplate
             customParameters:(NSDictionary<NSString *, NSString *> *)customParameters {
-    NSString *processedTemplate = template;
+    NSString *processedTemplate = contactHandleTemplate;
     for (NSString *paramKey in customParameters) {
         NSString *paramValue = customParameters[paramKey];
         NSString *wrappedParamKey = [NSString stringWithFormat:@"${%@}", paramKey];
@@ -86,7 +86,7 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
     NSUserDefaults *preferences = [NSUserDefaults standardUserDefaults];
     NSString *preferenceKey = @"incomingCallContactHandleTemplate";
     if ([preferences objectForKey:preferenceKey] != nil) {
-        const NSString *preferenceVal = [preferences stringForKey:preferenceKey];
+        NSString *preferenceVal = [preferences stringForKey:preferenceKey];
         if ([preferenceVal length] > 0) {
             handleName = [self getDisplayName:preferenceVal customParameters:[callInvite customParameters]];
         }
@@ -377,9 +377,9 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
 
     [self.callKitProvider reportOutgoingCallWithUUID:action.callUUID startedConnectingAtDate:[NSDate date]];
 
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof(self) weakSelf = self;
     [self performVoiceCallWithUUID:action.callUUID client:nil completion:^(BOOL success, NSError *error) {
-        __strong typeof(self) strongSelf = weakSelf;
+        __strong __typeof(self) strongSelf = weakSelf;
         if (success) {
             NSLog(@"performVoiceCallWithUUID successful");
             [strongSelf.callKitProvider reportOutgoingCallWithUUID:action.callUUID connectedAtDate:[NSDate date]];

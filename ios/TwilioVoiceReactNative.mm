@@ -5,7 +5,7 @@
 //  Copyright © 2022 Twilio, Inc. All rights reserved.
 //
 
-@import AVKit;
+#import <AVKit/AVKit.h>
 
 #import "TwilioVoicePushRegistry.h"
 #import "TwilioVoiceReactNative.h"
@@ -26,7 +26,7 @@ NSString * const kTwilioVoiceAudioDeviceUid = @"uid";
 
 static TVODefaultAudioDevice *sTwilioAudioDevice;
 
-@import TwilioVoice;
+#import <TwilioVoice/TwilioVoice.h>
 
 #pragma mark - Custom AVRoutePickerView Implementation
 
@@ -85,9 +85,9 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
 @end
 
-@implementation TwilioVoiceReactNative {
-    BOOL _hasObserver;
-}
+@implementation TwilioVoiceReactNative
+
+@synthesize callableJSModules = _callableJSModules;
 
 - (instancetype)init {
     if (self = [super init]) {
@@ -164,7 +164,10 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         return;
     } else if ([type isEqualToString:kTwilioVoicePushRegistryNotificationIncomingPushReceived]) {
         NSDictionary *payload = eventBody[kTwilioVoicePushRegistryNotificationIncomingPushPayload];
-        [TwilioVoiceSDK handleNotification:payload delegate:self delegateQueue:nil callMessageDelegate:self];
+        [TwilioVoiceSDK handleNotification:payload
+                                  delegate:(id<TVONotificationDelegate>)self
+                             delegateQueue:nil
+                       callMessageDelegate:(id<TVOCallMessageDelegate>)self];
     }
 }
 
@@ -479,32 +482,71 @@ RCT_EXPORT_MODULE();
 
 #pragma mark - React Native
 
-- (NSArray<NSString *> *)supportedEvents
-{
-    return @[kTwilioVoiceReactNativeScopeVoice, kTwilioVoiceReactNativeScopeCall, kTwilioVoiceReactNativeScopeCallInvite, kTwilioVoiceReactNativeScopeCallMessage, kTwilioVoiceReactNativeScopePreflightTest];
-}
-
 + (BOOL)requiresMainQueueSetup
 {
     return YES;
 }
 
-- (void)startObserving {
-    NSLog(@"Started observing");
-    _hasObserver = YES;
-}
-
-- (void)stopObserving {
-    NSLog(@"Stopped observing");
-    _hasObserver = NO;
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params
+{
+    return std::make_shared<facebook::react::NativeTwilioVoiceReactNativeSpecJSI>(params);
 }
 
 - (void)sendEventWithName:(NSString *)eventName body:(id)body {
-    if (_hasObserver) {
-        [super sendEventWithName:eventName body:body];
-    } else {
-        NSLog(@"No event observer registered yet. Omitting event: %@, event body: %@", eventName, body);
+    id eventBody = body ?: @{};
+#ifdef RCT_NEW_ARCH_ENABLED
+    // Emits arrive on the main queue and on AVAudioSession threads, while
+    // invalidate clears the callback on the module's method queue.
+    @synchronized (self) {
+        // An empty callback throws when called. React Native sets the callback
+        // after module creation, and invalidate clears the callback.
+        if (!_eventEmitterCallback) {
+            NSLog(@"Codegen emitter not ready. Omitting event: %@", eventName);
+            return;
+        }
+        if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeVoice]) {
+            [self emitOnVoiceEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCall]) {
+            [self emitOnCallEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCallInvite]) {
+            [self emitOnCallInviteEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCallMessage]) {
+            [self emitOnCallMessageEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopePreflightTest]) {
+            [self emitOnPreflightTestEvent:eventBody];
+        } else {
+            NSLog(@"Unknown event scope. Omitting event: %@", eventName);
+        }
     }
+#else
+    if (_callableJSModules == nil) {
+        NSLog(@"JS modules not ready. Omitting event: %@", eventName);
+        return;
+    }
+    [_callableJSModules invokeModule:@"RCTDeviceEventEmitter"
+                              method:@"emit"
+                            withArgs:@[eventName, eventBody]];
+#endif
+}
+
+#ifdef RCT_NEW_ARCH_ENABLED
+// React Native sets the callback on the JS thread, while route change
+// notifications can already emit on other threads.
+- (void)setEventEmitterCallback:(EventEmitterCallbackWrapper *)eventEmitterCallbackWrapper
+{
+    @synchronized (self) {
+        [super setEventEmitterCallback:eventEmitterCallbackWrapper];
+    }
+}
+#endif
+
+- (void)invalidate
+{
+#ifdef RCT_NEW_ARCH_ENABLED
+    @synchronized (self) {
+        _eventEmitterCallback = nullptr;
+    }
+#endif
 }
 
 #pragma mark - Bindings (Voice methods)
@@ -614,7 +656,7 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
 
     if (timeout > 0) {
         __block dispatch_time_t delay = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC));
-        __weak typeof(self) weakSelf = self;
+        __weak __typeof(self) weakSelf = self;
         dispatch_after(delay, dispatch_get_main_queue(), ^{
             dispatch_time_t backoffTimeout = (timeout > kExponentialBackoff)? timeout - kExponentialBackoff : 0;
             [weakSelf asyncPushRegistryInitialization:backoffTimeout completion:completion];
@@ -798,13 +840,13 @@ RCT_EXPORT_METHOD(voice_setExpoVersion:(NSString *)expoVersion
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)template
+RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)contactHandleTemplate
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter)
 {
     NSUserDefaults *preferences = [NSUserDefaults standardUserDefaults];
     NSString *preferenceKey = @"incomingCallContactHandleTemplate";
-    [preferences setObject:template forKey:preferenceKey];
+    [preferences setObject:contactHandleTemplate forKey:preferenceKey];
     [preferences synchronize];
     [self resolvePromise:resolver value:[NSNull null]];
 }
@@ -1208,7 +1250,7 @@ RCT_EXPORT_METHOD(cancelledCallInvite_getTo:(NSString *)uuid
         return @"undefined";
     }
     
-    TVOCallQualityWarning warningValue = [warning intValue];
+    TVOCallQualityWarning warningValue = (TVOCallQualityWarning)[warning intValue];
     switch (warningValue) {
         case TVOCallQualityWarningHighRtt:
             return @"high-rtt";

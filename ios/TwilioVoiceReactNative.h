@@ -8,7 +8,8 @@
 #import <AVFoundation/AVFoundation.h>
 
 #import <React/RCTBridgeModule.h>
-#import <React/RCTEventEmitter.h>
+#import <React/RCTInvalidating.h>
+#import <TwilioVoiceReactNativeSpec/TwilioVoiceReactNativeSpec.h>
 
 @class CXCallController;
 @class CXProvider;
@@ -22,7 +23,7 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCall;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCallInvite;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallInvite;
 
-@interface TwilioVoiceReactNative : RCTEventEmitter <RCTBridgeModule>
+@interface TwilioVoiceReactNative : NativeTwilioVoiceReactNativeSpecBase <NativeTwilioVoiceReactNativeSpec, RCTInvalidating>
 
 @property (nonatomic, readonly, strong) NSMutableDictionary<NSString *, TVOCall *> *callMap;
 @property (nonatomic, readonly, strong) NSMutableDictionary<NSString *, NSString *> *callConnectMap;
@@ -77,7 +78,8 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 
 @interface TwilioVoiceReactNative (EventEmitter)
 
-// Override so we can check the event observer before emitting events
+// Emits through the Codegen emitters on the New Architecture, and through
+// RCTDeviceEventEmitter on the legacy architecture.
 - (void)sendEventWithName:(NSString *)eventName body:(id)body;
 
 @end
