@@ -19,7 +19,10 @@ import com.facebook.react.ReactPackage;
 
 public class VoiceApplicationProxy {
   private static final SDKLog logger = new SDKLog(VoiceApplicationProxy.class);
-  private static VoiceApplicationProxy instance = null;
+  private static volatile VoiceApplicationProxy instance = null;
+  private static boolean created = false;
+  // Set last, so a reader that sees true also sees every field the body set.
+  private static volatile boolean ready = false;
   private Application context = null;
   private final CallRecordDatabase callRecordDatabase = new CallRecordDatabase();
   private final PreflightTestRecordDatabase preflightTestRecordDatabase = new PreflightTestRecordDatabase();
@@ -52,20 +55,37 @@ public class VoiceApplicationProxy {
   }
 
   public VoiceApplicationProxy(Application application) {
-    if (null != instance) {
-      logger.error("Voice application proxy already created!");
-    }
-    instance = this;
     context = application;
+    register(this);
   }
   public VoiceApplicationProxy(VoiceReactNativeHost reactNativeHost) {
-    if (null != instance) {
-      logger.error("Voice application proxy already created!");
-    }
-    instance = this;
     context = reactNativeHost.getAssociatedApplication();
+    register(this);
+  }
+  private static void register(VoiceApplicationProxy proxy) {
+    synchronized (VoiceApplicationProxy.class) {
+      if (null == instance) {
+        instance = proxy;
+      } else {
+        logger.debug("Voice application proxy already created, keeping the existing instance");
+      }
+    }
+  }
+  static boolean isReady() {
+    return ready;
   }
   public void onCreate() {
+    if (this != instance) {
+      instance.onCreate();
+      return;
+    }
+    synchronized (VoiceApplicationProxy.class) {
+      if (created) {
+        logger.debug("onCreate(..) skipped, already created");
+        return;
+      }
+      created = true;
+    }
     logger.debug("onCreate(..) invoked");
     // record the Expo SDK version before anything can emit an insights event
     recordExpoVersion();
@@ -82,6 +102,7 @@ public class VoiceApplicationProxy {
     audioSwitchManager = new AudioSwitchManager(context);
     mediaPlayerManager = new MediaPlayerManager(context);
     audioSwitchManager.start();
+    ready = true;
   }
   /**
    * Record the host application's Expo SDK version from the manifest meta-data
@@ -127,6 +148,10 @@ public class VoiceApplicationProxy {
   }
 
   public void onTerminate() {
+    if (this != instance) {
+      instance.onTerminate();
+      return;
+    }
     logger.debug("onTerminate(..) invoked");
     // shutdown notificaiton channels
     NotificationUtility.destroyNotificationChannels(context);
