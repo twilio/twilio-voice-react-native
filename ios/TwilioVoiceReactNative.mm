@@ -552,13 +552,13 @@ RCT_EXPORT_MODULE();
 #pragma mark - Bindings (Voice methods)
 
 RCT_EXPORT_METHOD(voice_getVersion:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self resolvePromise:resolver value:TwilioVoiceSDK.sdkVersion];
 }
 
 RCT_EXPORT_METHOD(voice_getDeviceToken:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     if (self.deviceTokenData) {
         const char *tokenBytes = (const char *)[self.deviceTokenData bytes];
@@ -573,23 +573,23 @@ RCT_EXPORT_METHOD(voice_getDeviceToken:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_initializePushRegistry:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self initializePushRegistry];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
 RCT_EXPORT_METHOD(voice_setCallKitConfiguration:(NSDictionary *)configuration
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self initializeCallKitWithConfiguration:configuration];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
 RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
 #if TARGET_IPHONE_SIMULATOR
     if (!self.deviceTokenData) {
@@ -668,8 +668,8 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
 }
 
 RCT_EXPORT_METHOD(voice_unregister:(NSString *)accessToken
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
 #if TARGET_IPHONE_SIMULATOR
     if (!self.deviceTokenData) {
@@ -733,8 +733,8 @@ RCT_EXPORT_METHOD(voice_connect_ios:(NSString *)accessToken
                   contactHandle:(NSString *)contactHandle
                   iceServers:(NSArray<NSDictionary *> * _Nullable)iceServers
                   iceTransportPolicy:(NSString * _Nullable)iceTransportPolicy
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     // The resolver is handed over rather than assigned afterwards: the CallKit
     // transaction is asynchronous, so its completion block could otherwise run
@@ -749,7 +749,7 @@ RCT_EXPORT_METHOD(voice_connect_ios:(NSString *)accessToken
 }
 
 RCT_EXPORT_METHOD(voice_getCalls:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *callInfoArray = [NSMutableArray array];
     for (NSString *uuid in [self.callMap allKeys]) {
@@ -760,7 +760,7 @@ RCT_EXPORT_METHOD(voice_getCalls:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_getCallInvites:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *callInviteInfoArray = [NSMutableArray array];
     for (NSString *uuid in [self.callInviteMap allKeys]) {
@@ -771,7 +771,7 @@ RCT_EXPORT_METHOD(voice_getCallInvites:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_getAudioDevices:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *nativeAudioDeviceInfos = [NSMutableArray array];
     for (NSString *key in [self.audioDevices allKeys]) {
@@ -794,8 +794,8 @@ RCT_EXPORT_METHOD(voice_getAudioDevices:(RCTPromiseResolveBlock)resolver
 // Investigate setting `selectedAudioDevice` here, so the selection reports the
 // caller's intent rather than only a route change that cannot happen yet.
 RCT_EXPORT_METHOD(voice_selectAudioDevice:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     if ([self selectAudioDevice:uuid]) {
         [self resolvePromise:resolver value:[NSNull null]];
@@ -806,7 +806,7 @@ RCT_EXPORT_METHOD(voice_selectAudioDevice:(NSString *)uuid
 }
 
 RCT_EXPORT_METHOD(voice_showNativeAvRoutePicker:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVRNAVRoutePickerView *routePicker = [[TVRNAVRoutePickerView alloc] initWithFrame:CGRectZero];
 
@@ -828,8 +828,8 @@ RCT_EXPORT_METHOD(voice_showNativeAvRoutePicker:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_setExpoVersion:(NSString *)expoVersion
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     // An absent version leaves whatever was baked into Info.plist in place
     // rather than unsetting it. The variable is unset at process start, so
@@ -841,8 +841,8 @@ RCT_EXPORT_METHOD(voice_setExpoVersion:(NSString *)expoVersion
 }
 
 RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)contactHandleTemplate
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSUserDefaults *preferences = [NSUserDefaults standardUserDefaults];
     NSString *preferenceKey = @"incomingCallContactHandleTemplate";
@@ -869,8 +869,8 @@ RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)contact
 }
 
 RCT_EXPORT_METHOD(call_disconnect:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -925,8 +925,8 @@ RCT_EXPORT_METHOD(call_getTo:(NSString *)uuid
 
 RCT_EXPORT_METHOD(call_hold:(NSString *)uuid
                   onHold:(BOOL)onHold
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -947,8 +947,8 @@ RCT_EXPORT_METHOD(call_isOnHold:(NSString *)uuid
 
 RCT_EXPORT_METHOD(call_mute:(NSString *)uuid
                   muted:(BOOL)muted
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -969,8 +969,8 @@ RCT_EXPORT_METHOD(call_isMuted:(NSString *)uuid
 
 RCT_EXPORT_METHOD(call_sendDigits:(NSString *)uuid
                   digits:(NSString *)digits
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -982,8 +982,8 @@ RCT_EXPORT_METHOD(call_sendDigits:(NSString *)uuid
 RCT_EXPORT_METHOD(call_postFeedback:(NSString *)uuid
                   score:(NSString *)score
                   issue:(NSString *)issue
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -993,8 +993,8 @@ RCT_EXPORT_METHOD(call_postFeedback:(NSString *)uuid
 }
 
 RCT_EXPORT_METHOD(call_getStats:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
     if (!call) return;
@@ -1010,8 +1010,8 @@ RCT_EXPORT_METHOD(call_sendMessage:(NSString *)uuid
                   content:(NSString *)content
                   contentType:(NSString *)contentType
                   messageType:(NSString *)messageType
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCallInvite *callInvite = self.callInviteMap[uuid];
     TVOCall *call = self.callMap[uuid];
@@ -1055,8 +1055,8 @@ RCT_EXPORT_METHOD(call_sendMessage:(NSString *)uuid
 
 RCT_EXPORT_METHOD(callInvite_accept:(NSString *)uuid
                   acceptOptions:(NSDictionary *)acceptOptions
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSArray<NSDictionary *> *iceServers = acceptOptions[kTwilioVoiceReactNativeCallOptionsKeyIceServers];
     NSString *iceTransportPolicy = acceptOptions[kTwilioVoiceReactNativeCallOptionsKeyIceTransportPolicy];
@@ -1092,8 +1092,8 @@ RCT_EXPORT_METHOD(callInvite_accept:(NSString *)uuid
 }
 
 RCT_EXPORT_METHOD(callInvite_reject:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self endCallWithUuid:[[NSUUID alloc] initWithUUIDString:uuid]];
     [self resolvePromise:resolver value:[NSNull null]];
@@ -1138,8 +1138,8 @@ RCT_EXPORT_METHOD(callInvite_getTo:(NSString *)uuid
 
 RCT_EXPORT_METHOD(callInvite_updateCallerHandle:(NSString *)uuid
                   handle:(NSString *)handle
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid resolver:resolver];
     if (!callInvite) return;
@@ -1187,6 +1187,71 @@ RCT_EXPORT_METHOD(cancelledCallInvite_getTo:(NSString *)uuid
     if (!cancelledCallInvite) return;
     
     [self resolvePromise:resolver value:cancelledCallInvite.to];
+}
+
+#pragma mark - Bindings (PreflightTest)
+
+RCT_EXPORT_METHOD(voice_runPreflight:(NSString *)accessToken
+                  options:(NSDictionary *)jsPreflightOptions
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_voice_runPreflight:accessToken options:jsPreflightOptions resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getCallSid:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getCallSid:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getEndTime:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getEndTime:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getLatestSample:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getLatestSample:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getReport:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getReport:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getStartTime:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getStartTime:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getState:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getState:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_stop:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_stop:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_flushEvents:resolver rejecter:rejecter];
 }
 
 #pragma mark - utility

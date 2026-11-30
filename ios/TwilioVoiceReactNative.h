@@ -119,3 +119,40 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 - (RCTPromiseResolveBlock _Nullable)takeCallPromiseResolverForUuid:(NSString *)uuid;
 
 @end
+
+// Clang counts only the protocol methods that the primary @implementation
+// defines. So each PreflightTest export is a thin RCT_EXPORT_METHOD in
+// TwilioVoiceReactNative.mm that calls one of these methods. The methods are
+// implemented in TwilioVoiceReactNative+PreflightTest.mm. This category has a
+// distinct name, because that file declares the (PreflightTest) category.
+@interface TwilioVoiceReactNative (PreflightTestBindings)
+
+- (void)impl_voice_runPreflight:(NSString *)accessToken
+                        options:(NSDictionary *)jsPreflightOptions
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getCallSid:(NSString *)uuid
+                             resolver:(RCTPromiseResolveBlock)resolver
+                             rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getEndTime:(NSString *)uuid
+                             resolver:(RCTPromiseResolveBlock)resolver
+                             rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getLatestSample:(NSString *)uuid
+                                  resolver:(RCTPromiseResolveBlock)resolver
+                                  rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getReport:(NSString *)uuid
+                            resolver:(RCTPromiseResolveBlock)resolver
+                            rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getStartTime:(NSString *)uuid
+                               resolver:(RCTPromiseResolveBlock)resolver
+                               rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getState:(NSString *)uuid
+                           resolver:(RCTPromiseResolveBlock)resolver
+                           rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_stop:(NSString *)uuid
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
+                              rejecter:(RCTPromiseRejectBlock)rejecter;
+
+@end

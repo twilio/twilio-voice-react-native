@@ -16,10 +16,10 @@
 
 @implementation TwilioVoiceReactNative (PreflightTest)
 
-RCT_EXPORT_METHOD(voice_runPreflight:(NSString *)accessToken
+- (void)impl_voice_runPreflight:(NSString *)accessToken
                   options:(NSDictionary *)jsPreflightOptions
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     NSString *uuid = [NSUUID UUID].UUIDString;
     
@@ -37,9 +37,9 @@ RCT_EXPORT_METHOD(voice_runPreflight:(NSString *)accessToken
     [self resolvePromise:resolver value:uuid];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getCallSid:(NSString *)uuid
+- (void)impl_preflightTest_getCallSid:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -48,9 +48,9 @@ RCT_EXPORT_METHOD(preflightTest_getCallSid:(NSString *)uuid
     [self resolvePromise:resolver value:self.preflightTest.callSid];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getEndTime:(NSString *)uuid
+- (void)impl_preflightTest_getEndTime:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -60,9 +60,9 @@ RCT_EXPORT_METHOD(preflightTest_getEndTime:(NSString *)uuid
     [self resolvePromise:resolver value:endTime];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getLatestSample:(NSString *)uuid
+- (void)impl_preflightTest_getLatestSample:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -72,9 +72,9 @@ RCT_EXPORT_METHOD(preflightTest_getLatestSample:(NSString *)uuid
     [self resolvePromise:resolver value:jsonSample];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getReport:(NSString *)uuid
+- (void)impl_preflightTest_getReport:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -84,9 +84,9 @@ RCT_EXPORT_METHOD(preflightTest_getReport:(NSString *)uuid
     [self resolvePromise:resolver value:jsonReport];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getStartTime:(NSString *)uuid
+- (void)impl_preflightTest_getStartTime:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -96,9 +96,9 @@ RCT_EXPORT_METHOD(preflightTest_getStartTime:(NSString *)uuid
     [self resolvePromise:resolver value:startTime];
 }
 
-RCT_EXPORT_METHOD(preflightTest_getState:(NSString *)uuid
+- (void)impl_preflightTest_getState:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -108,9 +108,9 @@ RCT_EXPORT_METHOD(preflightTest_getState:(NSString *)uuid
     [self resolvePromise:resolver value:state];
 }
 
-RCT_EXPORT_METHOD(preflightTest_stop:(NSString *)uuid
+- (void)impl_preflightTest_stop:(NSString *)uuid
                   resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (![self checkForPreflightTest:uuid resolver:resolver]) {
         return;
@@ -120,8 +120,8 @@ RCT_EXPORT_METHOD(preflightTest_stop:(NSString *)uuid
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-RCT_EXPORT_METHOD(preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter) {
+- (void)impl_preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
+                  rejecter:(RCTPromiseRejectBlock)rejecter {
     
     if (self.preflightTestEvents == nil) {
         // this indicates that the events have already been flushed
