@@ -71,6 +71,14 @@ public class VoiceApplicationProxy {
       }
     }
   }
+  static VoiceApplicationProxy getOrCreate(Application application) {
+    synchronized (VoiceApplicationProxy.class) {
+      if (null == instance) {
+        new VoiceApplicationProxy(application);
+      }
+      return instance;
+    }
+  }
   static boolean isReady() {
     return ready;
   }
