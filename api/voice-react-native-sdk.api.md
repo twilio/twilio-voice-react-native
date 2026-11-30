@@ -657,7 +657,9 @@ export interface OutgoingCallMessage {
 
 // @public
 export class OutgoingCallMessage extends IncomingCallMessage {
-    constructor({ content, contentType, messageType, voiceEventSid, }: NativeCallMessageInfo);
+    constructor({ content, contentType, messageType, voiceEventSid }: NativeCallMessageInfo, nativeEventSubscription?: {
+        remove(): void;
+    });
 }
 
 // @public

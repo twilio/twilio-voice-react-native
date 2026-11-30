@@ -12,7 +12,7 @@ import type {
   NativeCallMessageInfo,
 } from '../type/CallMessage';
 import { Constants } from '../constants';
-import { NativeEventEmitter } from '../common';
+import { NativeEventEmitter, setTimeout } from '../common';
 import { constructTwilioError } from '../error/utility';
 import { IncomingCallMessage } from './IncomingCallMessage';
 
@@ -160,12 +160,21 @@ export class OutgoingCallMessage extends IncomingCallMessage {
     NativeCallMessageEventType,
     (callEvent: NativeCallMessageEvent) => void
   >;
-  constructor({
-    content,
-    contentType,
-    messageType,
-    voiceEventSid,
-  }: NativeCallMessageInfo) {
+  /**
+   * The subscription to native call message events. It is removed once the
+   * `Sent` or `Failure` outcome arrives, because the outcome is the last event
+   * for this message.
+   */
+  private _nativeEventSubscription: { remove(): void };
+  /**
+   * @param nativeEventSubscription - A subscription that already forwards
+   * native call message events to this message. When it is omitted, the
+   * message subscribes itself.
+   */
+  constructor(
+    { content, contentType, messageType, voiceEventSid }: NativeCallMessageInfo,
+    nativeEventSubscription?: { remove(): void }
+  ) {
     super({
       content,
       contentType,
@@ -180,10 +189,12 @@ export class OutgoingCallMessage extends IncomingCallMessage {
       [Constants.CallEventMessageFailure]: this._handleFailureEvent,
       [Constants.CallEventMessageSent]: this._handleSentEvent,
     };
-    NativeEventEmitter.addListener(
-      Constants.ScopeCallMessage,
-      this._handleNativeEvent
-    );
+    this._nativeEventSubscription =
+      nativeEventSubscription ??
+      NativeEventEmitter.addListener(
+        Constants.ScopeCallMessage,
+        this._handleNativeEvent
+      );
   }
 
   /**
@@ -223,6 +234,7 @@ export class OutgoingCallMessage extends IncomingCallMessage {
 
     const { message, code } = nativeCallMessageEvent.error;
     const error = constructTwilioError(message, code);
+    this._nativeEventSubscription.remove();
     this.emit(OutgoingCallMessage.Event.Failure, error);
   };
 
@@ -240,8 +252,69 @@ export class OutgoingCallMessage extends IncomingCallMessage {
       );
     }
 
+    this._nativeEventSubscription.remove();
     this.emit(OutgoingCallMessage.Event.Sent);
   };
+}
+
+/**
+ * Sends a call message through `sendNativeMessage` and returns the
+ * `OutgoingCallMessage` for it.
+ *
+ * @remarks
+ * On the New Architecture, the Codegen event emitter delivers a native event
+ * only to the listeners that exist when the native layer emits it. The native
+ * layer can emit the outcome before `sendNativeMessage` resolves in JS, which
+ * is before the `OutgoingCallMessage` exists. Therefore, this function
+ * subscribes before the native send, and the subscription then becomes the
+ * subscription of the `OutgoingCallMessage`.
+ *
+ * Events are held until a later task, like `PreflightTest` flushes its events
+ * on iOS. That way, the caller can bind its listeners to the returned
+ * `OutgoingCallMessage` first.
+ *
+ * @internal
+ */
+export async function sendOutgoingCallMessage(
+  messageInfo: Omit<NativeCallMessageInfo, 'voiceEventSid'>,
+  sendNativeMessage: () => Promise<string>
+): Promise<OutgoingCallMessage> {
+  let outgoingCallMessage: OutgoingCallMessage | undefined;
+  let heldEvents: NativeCallMessageEvent[] | undefined = [];
+  const handleNativeEvent = (nativeCallMessageEvent: NativeCallMessageEvent) =>
+    outgoingCallMessage?.['_handleNativeEvent'](nativeCallMessageEvent);
+
+  const subscription = NativeEventEmitter.addListener(
+    Constants.ScopeCallMessage,
+    (nativeCallMessageEvent: NativeCallMessageEvent) => {
+      if (heldEvents) {
+        heldEvents.push(nativeCallMessageEvent);
+      } else {
+        handleNativeEvent(nativeCallMessageEvent);
+      }
+    }
+  );
+
+  let voiceEventSid: string;
+  try {
+    voiceEventSid = await sendNativeMessage();
+  } catch (error) {
+    subscription.remove();
+    throw error;
+  }
+
+  outgoingCallMessage = new OutgoingCallMessage(
+    { ...messageInfo, voiceEventSid },
+    subscription
+  );
+
+  setTimeout(() => {
+    const events = heldEvents ?? [];
+    heldEvents = undefined;
+    events.forEach(handleNativeEvent);
+  });
+
+  return outgoingCallMessage;
 }
 
 /**
