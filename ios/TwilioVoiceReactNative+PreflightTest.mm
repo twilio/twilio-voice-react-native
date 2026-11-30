@@ -30,7 +30,7 @@
     [self startPreflightTestWithAccessToken:accessToken preflightOptions:preflightOptions uuid:uuid errorName:&preflightTestErrorName errorMessage:&preflightTestErrorMessage];
     
     if (preflightTestErrorName != nil) {
-        [self rejectPromiseWithName:resolver name:preflightTestErrorName message:preflightTestErrorMessage];
+        [self rejectPromise:rejecter name:preflightTestErrorName message:preflightTestErrorMessage];
         return;
     }
     
@@ -41,7 +41,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -52,7 +52,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -64,7 +64,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -76,7 +76,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -88,7 +88,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -100,7 +100,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -112,7 +112,7 @@
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter {
     
-    if (![self checkForPreflightTest:uuid resolver:resolver]) {
+    if (![self checkForPreflightTest:uuid rejecter:rejecter]) {
         return;
     }
     
@@ -137,13 +137,13 @@
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-- (bool)checkForPreflightTest:(NSString *)uuid resolver:(RCTPromiseResolveBlock)resolver {
+- (bool)checkForPreflightTest:(NSString *)uuid rejecter:(RCTPromiseRejectBlock)rejecter {
     if (self.preflightTest == nil ||
         self.preflightTestUuid == nil ||
         ![self.preflightTestUuid isEqualToString:uuid]) {
         
         NSString *errorMessage = [NSString stringWithFormat:@"No existing preflight test object with UUID \"%@\".", uuid];
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
+        [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
         return false;
     }
     
