@@ -5,7 +5,7 @@
 //  Copyright © 2024 Twilio, Inc. All rights reserved.
 //
 
-@import TwilioVoice;
+#import <TwilioVoice/TwilioVoice.h>
 
 #import "TwilioVoiceReactNative.h"
 #import "TwilioVoiceReactNativeConstants.h"
@@ -248,7 +248,7 @@ RCT_EXPORT_METHOD(preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
         // opus codec
         if ([jsAudioCodecType isEqualToString:kTwilioVoiceReactNativeAudioCodecTypeValueOpus]) {
             NSNumber *opusMaxAvgBitrate = [jsPreferredAudioCodec objectForKey:kTwilioVoiceReactNativeAudioCodecOpusKeyMaxAverageBitrate];
-            if (opusMaxAvgBitrate != nil && opusMaxAvgBitrate > 0) {
+            if (opusMaxAvgBitrate != nil && [opusMaxAvgBitrate intValue] > 0) {
                 [nativePreferredAudioCodecs addObject:[[TVOOpusCodec new] initWithMaxAverageBitrate:[opusMaxAvgBitrate intValue]]];
             } else {
                 [nativePreferredAudioCodecs addObject:[TVOOpusCodec new]];

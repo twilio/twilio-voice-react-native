@@ -10,7 +10,6 @@
 @import TwilioVoice;
 
 #import "TwilioVoicePushRegistry.h"
-#import "TwilioVoiceReactNative.h"
 #import "TwilioVoiceReactNativeConstants.h"
 
 NSString * const kTwilioVoicePushRegistryNotification = @"TwilioVoicePushRegistryNotification";
