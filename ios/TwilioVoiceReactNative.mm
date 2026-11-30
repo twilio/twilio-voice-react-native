@@ -329,7 +329,8 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     return kTwilioVoiceReactNativeAudioDeviceKeyUnknown;
 }
 
-- (BOOL)selectAudioDevice:(NSString *)uuid {
+// `reason` is set only for failures that have a known cause worth reporting.
+- (BOOL)selectAudioDevice:(NSString *)uuid reason:(NSString **)reason {
     if (!self.audioDevices[uuid]) {
         NSLog(@"No matching audio device found for %@", uuid);
         return NO;
@@ -407,6 +408,11 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     [[AVAudioSession sharedInstance] overrideOutputAudioPort:outputOverride error:&outputError];
     if (outputError) {
         NSLog(@"Failed to override output port: %@", outputError);
+        // Outside a call the session is not in the play-and-record category,
+        // and the speaker override fails with OSStatus -50.
+        if (reason && outputOverride == AVAudioSessionPortOverrideSpeaker && self.callMap.count == 0) {
+            *reason = @"The speaker cannot be selected without an active call";
+        }
         return NO;
     }
 
@@ -816,10 +822,13 @@ RCT_EXPORT_METHOD(voice_selectAudioDevice:(NSString *)uuid
                   resolve:(RCTPromiseResolveBlock)resolver
                   reject:(RCTPromiseRejectBlock)rejecter)
 {
-    if ([self selectAudioDevice:uuid]) {
+    NSString *reason = nil;
+    if ([self selectAudioDevice:uuid reason:&reason]) {
         [self resolvePromise:resolver value:[NSNull null]];
     } else {
-        NSString *errorMessage = [NSString stringWithFormat:@"Failed to select audio device %@", uuid];
+        NSString *errorMessage = reason
+            ? [NSString stringWithFormat:@"Failed to select audio device %@. %@.", uuid, reason]
+            : [NSString stringWithFormat:@"Failed to select audio device %@", uuid];
         [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
     }
 }
