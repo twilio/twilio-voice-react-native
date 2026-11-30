@@ -13,8 +13,7 @@ import type {
 } from 'react-native/Libraries/Types/CodegenTypes';
 
 /**
- * Target contract: methods resolve with a value or reject, with no envelope.
- * The native modules still resolve envelopes until they adopt this spec.
+ * Methods resolve with a value or reject. No method resolves an error envelope.
  */
 export interface Spec extends TurboModule {
   readonly onVoiceEvent: EventEmitter<UnsafeObject>;
