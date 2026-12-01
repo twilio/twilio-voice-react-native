@@ -31,9 +31,19 @@ export namespace RTCStats {
     relayProtocol: string;
     remoteCandidateId: string;
     remoteCandidateIp: string;
+    /**
+     * @deprecated The misspelled `requestsReceieved` field never held a
+     * value. Use `requestsReceived` instead.
+     */
     requestsReceieved: number;
+    requestsReceived: number;
     requestsSent: number;
+    /**
+     * @deprecated The misspelled `responsesRecieved` field never held a
+     * value. Use `responsesReceived` instead.
+     */
     responsesRecieved: number;
+    responsesReceived: number;
     responsesSent: number;
     retransmissionsReceived: number;
     retransmissionsSent: number;
@@ -75,6 +85,11 @@ export namespace RTCStats {
   }
 
   export interface RemoteTrackStats extends BaseTrackStats {
+    bytesReceived: number;
+    /**
+     * @deprecated The misspelled `bytesRecieved` field never held a value.
+     * Use `bytesReceived` instead.
+     */
     bytesRecieved: number;
     packetsReceived: number;
   }

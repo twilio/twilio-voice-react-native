@@ -329,6 +329,7 @@ PreflightReportSelectedIceCandidatePairStats=selectedIceCandidatePairStats
 // Error codes
 ErrorCodeInvalidStateError=InvalidStateError
 ErrorCodeInvalidArgumentError=InvalidArgumentError
+ErrorCodeUnsupportedPlatformError=UnsupportedPlatformError
 
 // Native promise utilities
 PromiseKeyStatus=promiseKeyStatus
