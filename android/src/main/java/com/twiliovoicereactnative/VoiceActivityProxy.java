@@ -1,7 +1,10 @@
 package com.twiliovoicereactnative;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.Vector;
+import java.util.WeakHashMap;
 
 import android.Manifest;
 import android.app.Activity;
@@ -9,7 +12,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Window;
 import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
@@ -20,6 +22,9 @@ public class VoiceActivityProxy {
   private static final SDKLog logger = new SDKLog(VoiceActivityProxy.class);
   private static final int PERMISSION_REQUEST_CODE = 101;
   private static final String[] permissionList;
+  // Only touched on the main thread, so no lock is needed.
+  private static final Set<Activity> permissionRequested =
+    Collections.newSetFromMap(new WeakHashMap<>());
   private final Activity context;
   private final PermissionsRationaleNotifier notifier;
 
@@ -34,15 +39,8 @@ public class VoiceActivityProxy {
   }
   public void onCreate(Bundle ignoredSavedInstanceState) {
     logger.debug("onCreate(): invoked");
-    // Ensure the microphone permission is enabled
-    if (!checkPermissions()) {
-      requestPermissions();
-    }
-    // These flags ensure that the activity can be launched when the screen is locked.
-    Window window = context.getWindow();
-    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-      | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-      | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    requestPermissionsOnce(context, notifier);
+    applyWindowFlags(context);
     // handle any incoming intents
     handleIntent(context.getIntent());
   }
@@ -53,23 +51,49 @@ public class VoiceActivityProxy {
     logger.debug("onNewIntent(...): invoked");
     handleIntent(intent);
   }
-  private void requestPermissions() {
+  /**
+   * Lets the activity show when the screen is locked.
+   */
+  static void applyWindowFlags(@NonNull Activity activity) {
+    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+      | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+      | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  }
+  /**
+   * Requests the missing permissions at most once per activity instance.
+   * {@link LauncherActivityCallbacks} and a leftover `VoiceActivityProxy` can
+   * both call this method for the same activity. The second call returns
+   * before the permission check, so the user sees one request and one set of
+   * rationale toasts.
+   */
+  static void requestPermissionsOnce(@NonNull Activity activity,
+                                     @NonNull PermissionsRationaleNotifier notifier) {
+    if (!permissionRequested.add(activity)) {
+      logger.debug("Permission request skipped, already requested for this activity");
+      return;
+    }
+    if (!checkPermissions(activity)) {
+      requestPermissions(activity, notifier);
+    }
+  }
+  private static void requestPermissions(@NonNull Activity activity,
+                                         @NonNull PermissionsRationaleNotifier notifier) {
     List<String> permissionsRequestList = new Vector<>();
     for (final String permission: VoiceActivityProxy.permissionList) {
       permissionsRequestList.add(permission);
-      if (ActivityCompat.shouldShowRequestPermissionRationale(context, permission)) {
+      if (ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
         notifier.displayRationale(permission);
       }
     }
     ActivityCompat.requestPermissions(
-      context,
+      activity,
       permissionsRequestList.toArray(new String[0]),
       PERMISSION_REQUEST_CODE);
   }
-  private boolean checkPermissions() {
+  private static boolean checkPermissions(@NonNull Activity activity) {
     for (String permission: VoiceActivityProxy.permissionList) {
       if (PackageManager.PERMISSION_GRANTED !=
-        ContextCompat.checkSelfPermission(context, permission)) {
+        ContextCompat.checkSelfPermission(activity, permission)) {
         return false;
       }
     }

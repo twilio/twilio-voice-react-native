@@ -12,6 +12,7 @@ import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.os.Bundle;
 import android.os.IBinder;
 
 import com.facebook.react.ReactNativeHost;
@@ -97,6 +98,7 @@ public class VoiceApplicationProxy {
     logger.debug("onCreate(..) invoked");
     // record the Expo SDK version before anything can emit an insights event
     recordExpoVersion();
+    registerLauncherActivityCallbacks();
     // construct JS event engine
     jsEventEmitter = new JSEventEmitter();
     // construct notification channels
@@ -153,6 +155,51 @@ public class VoiceApplicationProxy {
       logger.warning(e, String.format(
         "Could not read the \"%s\" manifest meta-data", Constants.EXPO_VERSION_METADATA));
     }
+  }
+
+  /**
+   * Registers {@link LauncherActivityCallbacks} when the host manifest turns on
+   * at least one launcher meta-data key. An app without the keys runs no SDK
+   * code at activity creation, as in 1.8.
+   */
+  private void registerLauncherActivityCallbacks() {
+    boolean windowFlags = false;
+    boolean permissionPrompt = false;
+    try {
+      final Bundle metaData = context
+        .getPackageManager()
+        .getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA)
+        .metaData;
+      if (null != metaData) {
+        windowFlags = readBooleanMetaData(metaData, Constants.LAUNCHER_WINDOW_FLAGS_METADATA);
+        permissionPrompt = readBooleanMetaData(metaData, Constants.LAUNCHER_PERMISSION_PROMPT_METADATA);
+      }
+    } catch (PackageManager.NameNotFoundException e) {
+      logger.warning(e, "Could not read the launcher manifest meta-data");
+    }
+    logger.debug(String.format("Launcher window flags %b, launcher permission prompt %b",
+      windowFlags, permissionPrompt));
+    if (windowFlags || permissionPrompt) {
+      context.registerActivityLifecycleCallbacks(
+        new LauncherActivityCallbacks(windowFlags, permissionPrompt));
+    }
+  }
+
+  /**
+   * Only a boolean turns a key on. Any other type, such as a string, reads as
+   * false with a warning.
+   */
+  private static boolean readBooleanMetaData(Bundle metaData, String key) {
+    final Object value = metaData.get(key);
+    if (null == value) {
+      return false;
+    }
+    if (!(value instanceof Boolean)) {
+      logger.warning(String.format(
+        "Ignoring the \"%s\" manifest meta-data. Use android:value=\"true\" or \"false\".", key));
+      return false;
+    }
+    return (Boolean) value;
   }
 
   public void onTerminate() {
