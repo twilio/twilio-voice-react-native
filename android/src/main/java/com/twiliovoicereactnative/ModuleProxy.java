@@ -50,6 +50,7 @@ class ModuleProxy {
     System.setProperty(Constants.SDK_VERSION, CommonConstants.ReactNativeVoiceSDKVer);
     Voice.setLogLevel(BuildConfig.DEBUG ? LogLevel.DEBUG : LogLevel.ERROR);
 
+    VoiceInitializer.ensureInitializedFromModule(reactApplicationContext);
     VoiceApplicationProxy.getJSEventEmitter().setContext(reactApplicationContext);
 
     final AudioSwitchManager audioSwitchManager = VoiceApplicationProxy

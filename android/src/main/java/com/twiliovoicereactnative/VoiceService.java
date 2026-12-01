@@ -100,6 +100,12 @@ public class VoiceService extends Service {
   }
 
   @Override
+  public void onCreate() {
+    super.onCreate();
+    VoiceInitializer.ensureInitialized(this, "VoiceService");
+  }
+
+  @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
     // apparently the system can recreate the service without sending it an intent so protect
     // against that case (GH-430).

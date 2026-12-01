@@ -49,6 +49,12 @@ public class VoiceFirebaseMessagingService extends FirebaseMessagingService {
   }
 
   @Override
+  public void onCreate() {
+    super.onCreate();
+    VoiceInitializer.ensureInitialized(this, "VoiceFirebaseMessagingService");
+  }
+
+  @Override
   public void onNewToken(@NonNull String token) {
     logger.log("Refreshed FCM token: " + token);
   }
