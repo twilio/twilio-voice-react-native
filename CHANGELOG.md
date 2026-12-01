@@ -69,7 +69,9 @@ rejections, for example with `try` and `catch` around each `await`.
   `Call.mute()`, `Call.postFeedback()`, `Call.sendDigits()`,
   `Call.sendMessage()`, `CallInvite.accept()` and `CallInvite.sendMessage()`.
   Android still rejects with an `InvalidArgumentError` when the uuid is not a
-  valid UUID string.
+  valid UUID string. Applications that check for an `InvalidArgumentError`
+  after a call or call invite ends should check for an `InvalidStateError`
+  instead.
 - **(Known issue)** On iOS, selecting the speaker while no call is in progress
   rejects, because the audio session can only route to the speaker during a
   call. Earlier versions resolved in this case without routing to the speaker.
@@ -112,11 +114,13 @@ rejections, for example with `try` and `catch` around each `await`.
   `twilio/twilio-voice-react-native` repository. Installs through React Native
   or Expo autolinking were not affected, because autolinking uses a `:path`
   entry and CocoaPods ignores `s.source` for it.
-- The high packet loss quality warning now arrives as
-  `Call.QualityWarning.HighPacketLoss` (`high-packet-loss`). Earlier versions
-  sent `high-packets-lost-fraction`, which matched no `Call.QualityWarning`
-  value. Applications that compared against `high-packets-lost-fraction`
-  should compare against `Call.QualityWarning.HighPacketLoss` instead.
+- The high packet loss quality warning in the
+  `Call.Event.QualityWarningsChanged` and `PreflightTest.Event.QualityWarning`
+  events now arrives as `Call.QualityWarning.HighPacketLoss`
+  (`high-packet-loss`). Earlier versions sent `high-packets-lost-fraction`,
+  which matched no `Call.QualityWarning` value. Applications that compared
+  against `high-packets-lost-fraction` should compare against
+  `Call.QualityWarning.HighPacketLoss` instead.
 
 1.8.2 (In Progress)
 ===================
