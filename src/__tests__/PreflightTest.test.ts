@@ -14,7 +14,6 @@ import {
   mockSample,
   mockUuid,
 } from '../__mock-data__/PreflightTest';
-import { mockNativePromiseResolutionValue } from '../__mocks__/common';
 
 jest.mock('../common');
 
@@ -67,6 +66,27 @@ describe('PreflightTest', () => {
         expect(
           Common.NativeModule.preflightTest_flushEvents
         ).toHaveBeenCalledTimes(1);
+      });
+
+      it('warns when flushing events rejects', async () => {
+        jest
+          .spyOn(Common.Platform, 'OS', 'get')
+          .mockReturnValueOnce('ios' as any);
+        const rejection = new Error('mock flush failure');
+        jest
+          .mocked(Common.NativeModule.preflightTest_flushEvents)
+          .mockRejectedValueOnce(rejection);
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        new PreflightTest(mockUuid);
+        jest.mocked(Common.setTimeout).mock.calls[0][0]();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(warn).toHaveBeenCalledWith(
+          'Failed to flush PreflightTest events.',
+          rejection
+        );
+        warn.mockRestore();
       });
     });
 
@@ -448,7 +468,7 @@ describe('PreflightTest', () => {
       it('invokes the native module', async () => {
         const spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getCallSid')
-          .mockResolvedValue(mockNativePromiseResolutionValue('mock-callsid'));
+          .mockResolvedValue('mock-callsid');
 
         await preflight.getCallSid();
 
@@ -462,7 +482,7 @@ describe('PreflightTest', () => {
       beforeEach(() => {
         spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getEndTime')
-          .mockResolvedValue(mockNativePromiseResolutionValue('100'));
+          .mockResolvedValue('100');
       });
 
       it('invokes the native module', async () => {
@@ -484,9 +504,7 @@ describe('PreflightTest', () => {
       beforeEach(() => {
         spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getLatestSample')
-          .mockResolvedValue(
-            mockNativePromiseResolutionValue(JSON.stringify(mockSample))
-          );
+          .mockResolvedValue(JSON.stringify(mockSample));
       });
 
       it('invokes the native module', async () => {
@@ -521,9 +539,7 @@ describe('PreflightTest', () => {
         const spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({ ...baseMockReport, callQuality: 'Excellent' })
-            )
+            JSON.stringify({ ...baseMockReport, callQuality: 'Excellent' })
           );
 
         await preflight.getReport();
@@ -535,13 +551,11 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+            })
           );
 
         const report = await preflight.getReport();
@@ -553,13 +567,11 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: null,
-                isTurnRequired: false,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: null,
+              isTurnRequired: false,
+            })
           );
 
         const report = await preflight.getReport();
@@ -571,13 +583,11 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: undefined,
-                isTurnRequired: false,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: undefined,
+              isTurnRequired: false,
+            })
           );
 
         const report = await preflight.getReport();
@@ -589,9 +599,7 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({ ...baseMockReport, callQuality: 'foobar' })
-            )
+            JSON.stringify({ ...baseMockReport, callQuality: 'foobar' })
           );
 
         await expect(async () => {
@@ -603,9 +611,7 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({ ...baseMockReport, callQuality: 10 })
-            )
+            JSON.stringify({ ...baseMockReport, callQuality: 10 })
           );
 
         await expect(async () => {
@@ -617,14 +623,12 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warnings: undefined,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warnings: undefined,
+            })
           );
 
         const report = await preflight.getReport();
@@ -639,14 +643,12 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warnings: null,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warnings: null,
+            })
           );
 
         const report = await preflight.getReport();
@@ -661,14 +663,12 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warningsCleared: undefined,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warningsCleared: undefined,
+            })
           );
 
         const report = await preflight.getReport();
@@ -683,14 +683,12 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warningsCleared: null,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warningsCleared: null,
+            })
           );
 
         const report = await preflight.getReport();
@@ -705,15 +703,13 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warnings: 'foobar',
-                warningsCleared: undefined,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warnings: 'foobar',
+              warningsCleared: undefined,
+            })
           );
 
         await expect(async () => {
@@ -725,15 +721,13 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: false,
-                warnings: undefined,
-                warningsCleared: 'foobar',
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: false,
+              warnings: undefined,
+              warningsCleared: 'foobar',
+            })
           );
 
         await expect(async () => {
@@ -745,14 +739,12 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                isTurnRequired: 10,
-                warnings: [],
-                warningsCleared: [],
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              isTurnRequired: 10,
+              warnings: [],
+              warningsCleared: [],
+            })
           );
 
         await expect(async () => {
@@ -764,13 +756,11 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: undefined,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: undefined,
+            })
           );
 
         const report = await preflight.getReport();
@@ -785,13 +775,11 @@ describe('PreflightTest', () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getReport')
           .mockResolvedValue(
-            mockNativePromiseResolutionValue(
-              JSON.stringify({
-                ...baseMockReport,
-                callQuality: 'Excellent',
-                isTurnRequired: null,
-              })
-            )
+            JSON.stringify({
+              ...baseMockReport,
+              callQuality: 'Excellent',
+              isTurnRequired: null,
+            })
           );
 
         const report = await preflight.getReport();
@@ -807,9 +795,7 @@ describe('PreflightTest', () => {
       it('invokes the native module', async () => {
         const spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getStartTime')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue('10')
-          );
+          .mockImplementation(async () => '10');
 
         await preflight.getStartTime();
 
@@ -819,9 +805,7 @@ describe('PreflightTest', () => {
       it('returns a number', async () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getStartTime')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue('10')
-          );
+          .mockImplementation(async () => '10');
 
         const startTime = await preflight.getStartTime();
 
@@ -833,9 +817,7 @@ describe('PreflightTest', () => {
       it('invokes the native module', async () => {
         const spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_getState')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue('completed')
-          );
+          .mockImplementation(async () => 'completed');
 
         await preflight.getState();
 
@@ -845,9 +827,7 @@ describe('PreflightTest', () => {
       it('returns a valid state', async () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_getState')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue('completed')
-          );
+          .mockImplementation(async () => 'completed');
 
         const state = await preflight.getState();
 
@@ -869,9 +849,7 @@ describe('PreflightTest', () => {
       it('invokes the native module', async () => {
         const spy = jest
           .spyOn(Common.NativeModule, 'preflightTest_stop')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue(undefined)
-          );
+          .mockImplementation(async () => undefined);
 
         await preflight.stop();
 
@@ -881,9 +859,7 @@ describe('PreflightTest', () => {
       it('returns undefined', async () => {
         jest
           .spyOn(Common.NativeModule, 'preflightTest_stop')
-          .mockImplementation(async () =>
-            mockNativePromiseResolutionValue(undefined)
-          );
+          .mockImplementation(async () => undefined);
 
         const retVal = await preflight.stop();
 

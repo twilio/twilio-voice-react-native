@@ -22,7 +22,10 @@ import { InvalidArgumentError } from './error/InvalidArgumentError';
 import { constructTwilioError } from './error/utility';
 import { CallMessage, validateCallMessage } from './CallMessage/CallMessage';
 import { IncomingCallMessage } from './CallMessage/IncomingCallMessage';
-import { OutgoingCallMessage } from './CallMessage/OutgoingCallMessage';
+import {
+  OutgoingCallMessage,
+  sendOutgoingCallMessage,
+} from './CallMessage/OutgoingCallMessage';
 import { settleNativePromise } from './utility/nativePromise';
 
 /**
@@ -780,7 +783,7 @@ export class Call extends EventEmitter {
     const stats = await settleNativePromise(
       NativeModule.call_getStats(this._uuid)
     );
-    return stats;
+    return stats as RTCStats.StatsReport;
   }
 
   /**
@@ -912,23 +915,16 @@ export class Call extends EventEmitter {
   async sendMessage(message: CallMessage): Promise<OutgoingCallMessage> {
     const { content, contentType, messageType } = validateCallMessage(message);
 
-    const voiceEventSid = await settleNativePromise(
-      NativeModule.call_sendMessage(
-        this._uuid,
-        content,
-        contentType,
-        messageType
+    return sendOutgoingCallMessage({ content, contentType, messageType }, () =>
+      settleNativePromise(
+        NativeModule.call_sendMessage(
+          this._uuid,
+          content,
+          contentType,
+          messageType
+        )
       )
     );
-
-    const outgoingCallMessage = new OutgoingCallMessage({
-      content,
-      contentType,
-      messageType,
-      voiceEventSid,
-    });
-
-    return outgoingCallMessage;
   }
 
   /**

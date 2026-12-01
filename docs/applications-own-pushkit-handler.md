@@ -57,7 +57,7 @@ A `CallInvite` event will be raised to the application so the user can accept or
 
 The React Native Voice SDK uses Apple's VoIP Service for delivering incoming call notifications. The React Native Voice SDK automatically reports a new incoming call to CallKit upon the `callInviteReceived:` callback to ensure it happens before completing PushKit callback handler. For more information, check out the [Responding to VoIP Notifications from PushKit](https://developer.apple.com/documentation/pushkit/responding_to_voip_notifications_from_pushkit?language=objc) article by Apple.
 
-To report an incoming call to iOS CallKit, the SDK uses the `from` value of the call invite as the caller's name. The format of this value varies depending on the `callerId` used when making the call to the mobile client. To modify or use a different value when reporting to CallKit, modify the `reportNewIncomingCall:` method in `ios/TwilioVoiceReactNative+CallKit.m`:
+To report an incoming call to iOS CallKit, the SDK uses the `from` value of the call invite as the caller's name. The format of this value varies depending on the `callerId` used when making the call to the mobile client. To modify or use a different value when reporting to CallKit, modify the `reportNewIncomingCall:` method in `ios/TwilioVoiceReactNative+CallKit.mm`:
 
 ```.objc
 /* Example of removing "client:" prefix in the `from` value */

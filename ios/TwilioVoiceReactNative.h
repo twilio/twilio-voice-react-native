@@ -8,7 +8,8 @@
 #import <AVFoundation/AVFoundation.h>
 
 #import <React/RCTBridgeModule.h>
-#import <React/RCTEventEmitter.h>
+#import <React/RCTInvalidating.h>
+#import <TwilioVoiceReactNativeSpec/TwilioVoiceReactNativeSpec.h>
 
 @class CXCallController;
 @class CXProvider;
@@ -17,12 +18,13 @@
 @class TVOCancelledCallInvite;
 @class TVODefaultAudioDevice;
 @class TVOPreflightTest;
+@class TwilioVoiceReactNativeCallPromise;
 
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCall;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCallInvite;
 FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallInvite;
 
-@interface TwilioVoiceReactNative : RCTEventEmitter <RCTBridgeModule>
+@interface TwilioVoiceReactNative : NativeTwilioVoiceReactNativeSpecBase <NativeTwilioVoiceReactNativeSpec, RCTInvalidating>
 
 @property (nonatomic, readonly, strong) NSMutableDictionary<NSString *, TVOCall *> *callMap;
 @property (nonatomic, readonly, strong) NSMutableDictionary<NSString *, NSString *> *callConnectMap;
@@ -39,8 +41,8 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 @property (nonatomic, strong) void(^callKitCompletionCallback)(BOOL, NSError *error);
 
 /**
- * Promise resolvers for in-flight `Voice.connect()` calls, keyed by the UUID of
- * the call CallKit was asked to start.
+ * Promises for in-flight `Voice.connect()` calls, keyed by the UUID of the call
+ * CallKit was asked to start.
  *
  * A single resolver property could not be settled safely. `voice_connect_ios`
  * assigned it only after `makeCallWithAccessToken:` had already started the
@@ -52,12 +54,12 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
  * both the React Native bridge queue and the main queue without
  * synchronization.
  *
- * The resolver is now stored before the transaction starts, and both settle
+ * The promise is now stored before the transaction starts, and both settle
  * paths take and clear it for one UUID under a lock, so exactly one of them can
- * settle it. Use `storeCallPromiseResolver:forUuid:` and
- * `takeCallPromiseResolverForUuid:` rather than touching this directly.
+ * settle it. Use `storeCallPromiseResolve:reject:forUuid:` and
+ * `takeCallPromiseForUuid:` rather than touching this directly.
  */
-@property (nonatomic, strong) NSMutableDictionary<NSString *, RCTPromiseResolveBlock> *callPromiseResolvers;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, TwilioVoiceReactNativeCallPromise *> *callPromises;
 
 @property (nonatomic, strong) TVOPreflightTest *preflightTest;
 @property (nonatomic, copy) NSString *preflightTestUuid;
@@ -77,7 +79,8 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 
 @interface TwilioVoiceReactNative (EventEmitter)
 
-// Override so we can check the event observer before emitting events
+// Emits through the Codegen emitters on the New Architecture, and through
+// RCTDeviceEventEmitter on the legacy architecture.
 - (void)sendEventWithName:(NSString *)eventName body:(id)body;
 
 @end
@@ -91,7 +94,8 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
                   contactHandle:(NSString *)contactHandle
                      iceServers:(NSArray<NSDictionary *> * _Nullable)iceServers
              iceTransportPolicy:(NSString * _Nullable)iceTransportPolicy
-                       resolver:(RCTPromiseResolveBlock)resolver;
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter;
 - (void)reportNewIncomingCall:(TVOCallInvite *)callInvite;
 - (void)endCallWithUuid:(NSUUID *)uuid;
 /* Initiate the answering from the app UI */
@@ -106,14 +110,68 @@ FOUNDATION_EXPORT NSString * const kTwilioVoiceReactNativeEventKeyCancelledCallI
 
 @end
 
+NS_ASSUME_NONNULL_BEGIN
+
+/* The resolve and reject blocks of one in-flight `Voice.connect()` promise. */
+@interface TwilioVoiceReactNativeCallPromise : NSObject
+
+@property (nonatomic, copy, readonly) RCTPromiseResolveBlock resolve;
+@property (nonatomic, copy, readonly) RCTPromiseRejectBlock reject;
+
+- (instancetype)initWithResolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+
+@end
+
+NS_ASSUME_NONNULL_END
+
 @interface TwilioVoiceReactNative (PromiseAdapter)
 
-- (void)resolvePromise:(RCTPromiseResolveBlock)resolver value:(id)value;
-- (void)rejectPromiseWithCode:(RCTPromiseResolveBlock)resolver code:(NSNumber *)code message:(NSString *)message;
-- (void)rejectPromiseWithName:(RCTPromiseResolveBlock)resolver name:(NSString *)name message:(NSString *)message;
+- (void)resolvePromise:(RCTPromiseResolveBlock)resolver value:(id _Nullable)value;
+- (void)rejectPromise:(RCTPromiseRejectBlock)rejecter code:(NSNumber *)code message:(NSString *)message;
+- (void)rejectPromise:(RCTPromiseRejectBlock)rejecter name:(NSString *)name message:(NSString *)message;
+- (void)rejectUnsupportedPlatform:(NSString *)method reject:(RCTPromiseRejectBlock)rejecter;
 
-/* Settle-once ownership of the `Voice.connect()` resolver. See callPromiseResolvers. */
-- (void)storeCallPromiseResolver:(RCTPromiseResolveBlock)resolver forUuid:(NSString *)uuid;
-- (RCTPromiseResolveBlock _Nullable)takeCallPromiseResolverForUuid:(NSString *)uuid;
+/* Settle-once ownership of the `Voice.connect()` promise. See callPromises. */
+- (void)storeCallPromiseResolve:(RCTPromiseResolveBlock)resolver
+                         reject:(RCTPromiseRejectBlock)rejecter
+                        forUuid:(NSString *)uuid;
+- (TwilioVoiceReactNativeCallPromise * _Nullable)takeCallPromiseForUuid:(NSString *)uuid;
+
+@end
+
+// Clang counts only the protocol methods that the primary @implementation
+// defines. So each PreflightTest export is a thin RCT_EXPORT_METHOD in
+// TwilioVoiceReactNative.mm that calls one of these methods. The methods are
+// implemented in TwilioVoiceReactNative+PreflightTest.mm. This category has a
+// distinct name, because that file declares the (PreflightTest) category.
+@interface TwilioVoiceReactNative (PreflightTestBindings)
+
+- (void)impl_voice_runPreflight:(NSString *)accessToken
+                        options:(NSDictionary *)jsPreflightOptions
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getCallSid:(NSString *)uuid
+                             resolver:(RCTPromiseResolveBlock)resolver
+                             rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getEndTime:(NSString *)uuid
+                             resolver:(RCTPromiseResolveBlock)resolver
+                             rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getLatestSample:(NSString *)uuid
+                                  resolver:(RCTPromiseResolveBlock)resolver
+                                  rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getReport:(NSString *)uuid
+                            resolver:(RCTPromiseResolveBlock)resolver
+                            rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getStartTime:(NSString *)uuid
+                               resolver:(RCTPromiseResolveBlock)resolver
+                               rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_getState:(NSString *)uuid
+                           resolver:(RCTPromiseResolveBlock)resolver
+                           rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_stop:(NSString *)uuid
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter;
+- (void)impl_preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
+                              rejecter:(RCTPromiseRejectBlock)rejecter;
 
 @end

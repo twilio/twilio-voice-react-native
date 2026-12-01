@@ -5,7 +5,7 @@
 //  Copyright © 2022 Twilio, Inc. All rights reserved.
 //
 
-@import AVKit;
+#import <AVKit/AVKit.h>
 
 #import "TwilioVoicePushRegistry.h"
 #import "TwilioVoiceReactNative.h"
@@ -26,7 +26,7 @@ NSString * const kTwilioVoiceAudioDeviceUid = @"uid";
 
 static TVODefaultAudioDevice *sTwilioAudioDevice;
 
-@import TwilioVoice;
+#import <TwilioVoice/TwilioVoice.h>
 
 #pragma mark - Custom AVRoutePickerView Implementation
 
@@ -85,9 +85,9 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
 
 @end
 
-@implementation TwilioVoiceReactNative {
-    BOOL _hasObserver;
-}
+@implementation TwilioVoiceReactNative
+
+@synthesize callableJSModules = _callableJSModules;
 
 - (instancetype)init {
     if (self = [super init]) {
@@ -99,7 +99,7 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         _audioDeviceUuids = [NSMutableDictionary dictionary];
         _iceServersMap = [NSMutableDictionary dictionary];
         _iceTransportPolicyMap = [NSMutableDictionary dictionary];
-        _callPromiseResolvers = [NSMutableDictionary dictionary];
+        _callPromises = [NSMutableDictionary dictionary];
 
         NSString *reactNativeSDK = kTwilioVoiceReactNativeReactNativeVoiceSDK;
         setenv("global-env-sdk", [reactNativeSDK UTF8String], 1);
@@ -164,7 +164,10 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
         return;
     } else if ([type isEqualToString:kTwilioVoicePushRegistryNotificationIncomingPushReceived]) {
         NSDictionary *payload = eventBody[kTwilioVoicePushRegistryNotificationIncomingPushPayload];
-        [TwilioVoiceSDK handleNotification:payload delegate:self delegateQueue:nil callMessageDelegate:self];
+        [TwilioVoiceSDK handleNotification:payload
+                                  delegate:(id<TVONotificationDelegate>)self
+                             delegateQueue:nil
+                       callMessageDelegate:(id<TVOCallMessageDelegate>)self];
     }
 }
 
@@ -326,7 +329,8 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     return kTwilioVoiceReactNativeAudioDeviceKeyUnknown;
 }
 
-- (BOOL)selectAudioDevice:(NSString *)uuid {
+// `reason` is set only for failures that have a known cause worth reporting.
+- (BOOL)selectAudioDevice:(NSString *)uuid reason:(NSString **)reason {
     if (!self.audioDevices[uuid]) {
         NSLog(@"No matching audio device found for %@", uuid);
         return NO;
@@ -404,6 +408,11 @@ static TVODefaultAudioDevice *sTwilioAudioDevice;
     [[AVAudioSession sharedInstance] overrideOutputAudioPort:outputOverride error:&outputError];
     if (outputError) {
         NSLog(@"Failed to override output port: %@", outputError);
+        // Outside a call the session is not in the play-and-record category,
+        // and the speaker override fails with OSStatus -50.
+        if (reason && outputError.code == -50 && outputOverride == AVAudioSessionPortOverrideSpeaker && self.callMap.count == 0) {
+            *reason = @"The speaker cannot be selected without an active call";
+        }
         return NO;
     }
 
@@ -479,44 +488,83 @@ RCT_EXPORT_MODULE();
 
 #pragma mark - React Native
 
-- (NSArray<NSString *> *)supportedEvents
-{
-    return @[kTwilioVoiceReactNativeScopeVoice, kTwilioVoiceReactNativeScopeCall, kTwilioVoiceReactNativeScopeCallInvite, kTwilioVoiceReactNativeScopeCallMessage, kTwilioVoiceReactNativeScopePreflightTest];
-}
-
 + (BOOL)requiresMainQueueSetup
 {
     return YES;
 }
 
-- (void)startObserving {
-    NSLog(@"Started observing");
-    _hasObserver = YES;
-}
-
-- (void)stopObserving {
-    NSLog(@"Stopped observing");
-    _hasObserver = NO;
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params
+{
+    return std::make_shared<facebook::react::NativeTwilioVoiceReactNativeSpecJSI>(params);
 }
 
 - (void)sendEventWithName:(NSString *)eventName body:(id)body {
-    if (_hasObserver) {
-        [super sendEventWithName:eventName body:body];
-    } else {
-        NSLog(@"No event observer registered yet. Omitting event: %@, event body: %@", eventName, body);
+    id eventBody = body ?: @{};
+#ifdef RCT_NEW_ARCH_ENABLED
+    // Emits arrive on the main queue and on AVAudioSession threads, while
+    // invalidate clears the callback on the module's method queue.
+    @synchronized (self) {
+        // An empty callback throws when called. React Native sets the callback
+        // after module creation, and invalidate clears the callback.
+        if (!_eventEmitterCallback) {
+            NSLog(@"Codegen emitter not ready. Omitting event: %@", eventName);
+            return;
+        }
+        if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeVoice]) {
+            [self emitOnVoiceEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCall]) {
+            [self emitOnCallEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCallInvite]) {
+            [self emitOnCallInviteEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopeCallMessage]) {
+            [self emitOnCallMessageEvent:eventBody];
+        } else if ([eventName isEqualToString:kTwilioVoiceReactNativeScopePreflightTest]) {
+            [self emitOnPreflightTestEvent:eventBody];
+        } else {
+            NSLog(@"Unknown event scope. Omitting event: %@", eventName);
+        }
     }
+#else
+    if (_callableJSModules == nil) {
+        NSLog(@"JS modules not ready. Omitting event: %@", eventName);
+        return;
+    }
+    [_callableJSModules invokeModule:@"RCTDeviceEventEmitter"
+                              method:@"emit"
+                            withArgs:@[eventName, eventBody]];
+#endif
+}
+
+#ifdef RCT_NEW_ARCH_ENABLED
+// React Native sets the callback on the JS thread, while route change
+// notifications can already emit on other threads.
+- (void)setEventEmitterCallback:(EventEmitterCallbackWrapper *)eventEmitterCallbackWrapper
+{
+    @synchronized (self) {
+        [super setEventEmitterCallback:eventEmitterCallbackWrapper];
+    }
+}
+#endif
+
+- (void)invalidate
+{
+#ifdef RCT_NEW_ARCH_ENABLED
+    @synchronized (self) {
+        _eventEmitterCallback = nullptr;
+    }
+#endif
 }
 
 #pragma mark - Bindings (Voice methods)
 
 RCT_EXPORT_METHOD(voice_getVersion:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self resolvePromise:resolver value:TwilioVoiceSDK.sdkVersion];
 }
 
 RCT_EXPORT_METHOD(voice_getDeviceToken:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     if (self.deviceTokenData) {
         const char *tokenBytes = (const char *)[self.deviceTokenData bytes];
@@ -531,23 +579,23 @@ RCT_EXPORT_METHOD(voice_getDeviceToken:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_initializePushRegistry:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self initializePushRegistry];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
 RCT_EXPORT_METHOD(voice_setCallKitConfiguration:(NSDictionary *)configuration
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     [self initializeCallKitWithConfiguration:configuration];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
 RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
 #if TARGET_IPHONE_SIMULATOR
     if (!self.deviceTokenData) {
@@ -559,7 +607,7 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
 
     if (self.registrationInProgress) {
         NSString *errorMessage = @"Registration in progress. Please try again later";
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
+        [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
         return;
     }
 
@@ -585,7 +633,7 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
                     };
                     [self sendEventWithName:kTwilioVoiceReactNativeScopeVoice body:payload];
                     
-                    [self rejectPromiseWithCode:resolver code:errorCode message:errorMessage];
+                    [self rejectPromise:rejecter code:errorCode message:errorMessage];
                 } else {
                     NSDictionary *payload = @{
                         kTwilioVoiceReactNativeVoiceEventType: kTwilioVoiceReactNativeVoiceEventRegistered
@@ -597,7 +645,7 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
             }];
         } else {
             self.registrationInProgress = NO;
-            [self rejectPromiseWithName:resolver
+            [self rejectPromise:rejecter
                 name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
                 message:@"Failed to initialize PushKit device token"
             ];
@@ -614,7 +662,7 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
 
     if (timeout > 0) {
         __block dispatch_time_t delay = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC));
-        __weak typeof(self) weakSelf = self;
+        __weak __typeof(self) weakSelf = self;
         dispatch_after(delay, dispatch_get_main_queue(), ^{
             dispatch_time_t backoffTimeout = (timeout > kExponentialBackoff)? timeout - kExponentialBackoff : 0;
             [weakSelf asyncPushRegistryInitialization:backoffTimeout completion:completion];
@@ -626,8 +674,8 @@ RCT_EXPORT_METHOD(voice_register:(NSString *)accessToken
 }
 
 RCT_EXPORT_METHOD(voice_unregister:(NSString *)accessToken
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
 #if TARGET_IPHONE_SIMULATOR
     if (!self.deviceTokenData) {
@@ -639,7 +687,7 @@ RCT_EXPORT_METHOD(voice_unregister:(NSString *)accessToken
 
     if (self.registrationInProgress) {
         NSString *errorMessage = @"Registration in progress. Please try again later";
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
+        [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
         return;
     }
 
@@ -665,7 +713,7 @@ RCT_EXPORT_METHOD(voice_unregister:(NSString *)accessToken
                     };
                     
                     [self sendEventWithName:kTwilioVoiceReactNativeScopeVoice body:payload];
-                    [self rejectPromiseWithCode:resolver code:errorCode message:errorMessage];
+                    [self rejectPromise:rejecter code:errorCode message:errorMessage];
                 } else {
                     NSDictionary *payload = @{
                         kTwilioVoiceReactNativeVoiceEventType: kTwilioVoiceReactNativeVoiceEventUnregistered
@@ -678,7 +726,7 @@ RCT_EXPORT_METHOD(voice_unregister:(NSString *)accessToken
             self.registrationInProgress = NO;
             
             NSString *errorMessage = @"Failed to initialize PushKit device token";
-            [self rejectPromiseWithName:resolver
+            [self rejectPromise:rejecter
                 name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
                 message:errorMessage
             ];
@@ -691,23 +739,42 @@ RCT_EXPORT_METHOD(voice_connect_ios:(NSString *)accessToken
                   contactHandle:(NSString *)contactHandle
                   iceServers:(NSArray<NSDictionary *> * _Nullable)iceServers
                   iceTransportPolicy:(NSString * _Nullable)iceTransportPolicy
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    // The resolver is handed over rather than assigned afterwards: the CallKit
+    // The promise is handed over rather than assigned afterwards: the CallKit
     // transaction is asynchronous, so its completion block could otherwise run
-    // before the assignment, find no resolver and leave this promise pending
-    // for the lifetime of the application.
+    // before the assignment, find no promise and leave it pending for the
+    // lifetime of the application.
     [self makeCallWithAccessToken:accessToken
                            params:params
                     contactHandle:contactHandle
                        iceServers:iceServers
                iceTransportPolicy:iceTransportPolicy
-                         resolver:resolver];
+                         resolver:resolver
+                         rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(voice_connect_android:(NSString *)accessToken
+                  twimlParams:(NSDictionary *)twimlParams
+                  notificationDisplayName:(NSString * _Nullable)notificationDisplayName
+                  iceServers:(NSArray * _Nullable)iceServers
+                  iceTransportPolicy:(NSString * _Nullable)iceTransportPolicy
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self rejectUnsupportedPlatform:@"voice_connect_android" reject:rejecter];
+}
+
+RCT_EXPORT_METHOD(voice_handleEvent:(NSDictionary *)messageData
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self rejectUnsupportedPlatform:@"voice_handleEvent" reject:rejecter];
 }
 
 RCT_EXPORT_METHOD(voice_getCalls:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *callInfoArray = [NSMutableArray array];
     for (NSString *uuid in [self.callMap allKeys]) {
@@ -718,7 +785,7 @@ RCT_EXPORT_METHOD(voice_getCalls:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_getCallInvites:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *callInviteInfoArray = [NSMutableArray array];
     for (NSString *uuid in [self.callInviteMap allKeys]) {
@@ -729,7 +796,7 @@ RCT_EXPORT_METHOD(voice_getCallInvites:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_getAudioDevices:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSMutableArray *nativeAudioDeviceInfos = [NSMutableArray array];
     for (NSString *key in [self.audioDevices allKeys]) {
@@ -752,19 +819,22 @@ RCT_EXPORT_METHOD(voice_getAudioDevices:(RCTPromiseResolveBlock)resolver
 // Investigate setting `selectedAudioDevice` here, so the selection reports the
 // caller's intent rather than only a route change that cannot happen yet.
 RCT_EXPORT_METHOD(voice_selectAudioDevice:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    if ([self selectAudioDevice:uuid]) {
+    NSString *reason = nil;
+    if ([self selectAudioDevice:uuid reason:&reason]) {
         [self resolvePromise:resolver value:[NSNull null]];
     } else {
-        NSString *errorMessage = [NSString stringWithFormat:@"Failed to select audio device %@", uuid];
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
+        NSString *errorMessage = reason
+            ? [NSString stringWithFormat:@"Failed to select audio device %@. %@.", uuid, reason]
+            : [NSString stringWithFormat:@"Failed to select audio device %@", uuid];
+        [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
     }
 }
 
 RCT_EXPORT_METHOD(voice_showNativeAvRoutePicker:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     TVRNAVRoutePickerView *routePicker = [[TVRNAVRoutePickerView alloc] initWithFrame:CGRectZero];
 
@@ -786,8 +856,8 @@ RCT_EXPORT_METHOD(voice_showNativeAvRoutePicker:(RCTPromiseResolveBlock)resolver
 }
 
 RCT_EXPORT_METHOD(voice_setExpoVersion:(NSString *)expoVersion
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     // An absent version leaves whatever was baked into Info.plist in place
     // rather than unsetting it. The variable is unset at process start, so
@@ -798,25 +868,25 @@ RCT_EXPORT_METHOD(voice_setExpoVersion:(NSString *)expoVersion
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)template
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)contactHandleTemplate
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
     NSUserDefaults *preferences = [NSUserDefaults standardUserDefaults];
     NSString *preferenceKey = @"incomingCallContactHandleTemplate";
-    [preferences setObject:template forKey:preferenceKey];
+    [preferences setObject:contactHandleTemplate forKey:preferenceKey];
     [preferences synchronize];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
 #pragma mark - Bindings (Call)
 
-- (TVOCall *)getCallFromMap:(NSString *)uuid resolver:(RCTPromiseResolveBlock)resolver {
+- (TVOCall *)getCallFromMap:(NSString *)uuid rejecter:(RCTPromiseRejectBlock)rejecter {
     TVOCall *call = self.callMap[uuid];
     
     if (!call) {
         NSString *errorMessage = [NSString stringWithFormat:@"Call with uuid '%@' not found", uuid];
-        [self rejectPromiseWithName:resolver
+        [self rejectPromise:rejecter
             name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
             message:errorMessage
         ];
@@ -827,110 +897,46 @@ RCT_EXPORT_METHOD(voice_setIncomingCallContactHandleTemplate:(NSString *)templat
 }
 
 RCT_EXPORT_METHOD(call_disconnect:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [self endCallWithUuid:[[NSUUID alloc] initWithUUIDString:uuid]];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-RCT_EXPORT_METHOD(call_getState:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    NSString *state = [self stringOfState:call.state];
-    [self resolvePromise:resolver value:state];
-}
-
-RCT_EXPORT_METHOD(call_getSid:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    NSString *callSid = call.state != TVOCallStateConnecting ? call.sid : @"";
-    [self resolvePromise:resolver value:callSid];
-}
-
-RCT_EXPORT_METHOD(call_getFrom:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    NSString *from = [call.from length] > 0 ? call.from : @"";
-    [self resolvePromise:resolver value:from];
-}
-
-RCT_EXPORT_METHOD(call_getTo:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    NSString *to = [call.to length] > 0 ? call.to : @"";
-    [self resolvePromise:resolver value:to];
-}
-
 RCT_EXPORT_METHOD(call_hold:(NSString *)uuid
                   onHold:(BOOL)onHold
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [call setOnHold:onHold];
     [self resolvePromise:resolver value:@(call.isOnHold)];
 }
 
-RCT_EXPORT_METHOD(call_isOnHold:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    [self resolvePromise:resolver value:@(call.isOnHold)];
-}
-
 RCT_EXPORT_METHOD(call_mute:(NSString *)uuid
                   muted:(BOOL)muted
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [call setMuted:muted];
     [self resolvePromise:resolver value:@(call.isMuted)];
 }
 
-RCT_EXPORT_METHOD(call_isMuted:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
-    if (!call) return;
-    
-    [self resolvePromise:resolver value:@(call.isMuted)];
-}
-
 RCT_EXPORT_METHOD(call_sendDigits:(NSString *)uuid
                   digits:(NSString *)digits
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [call sendDigits:digits];
@@ -940,10 +946,10 @@ RCT_EXPORT_METHOD(call_sendDigits:(NSString *)uuid
 RCT_EXPORT_METHOD(call_postFeedback:(NSString *)uuid
                   score:(NSString *)score
                   issue:(NSString *)issue
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [call postFeedback:[self scoreFromString:score] issue:[self issueFromString:issue]];
@@ -951,10 +957,10 @@ RCT_EXPORT_METHOD(call_postFeedback:(NSString *)uuid
 }
 
 RCT_EXPORT_METHOD(call_getStats:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCall *call = [self getCallFromMap:uuid resolver:resolver];
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
     if (!call) return;
     
     [call getStatsWithBlock:^(NSArray<TVOStatsReport *> *statsReports) {
@@ -968,40 +974,35 @@ RCT_EXPORT_METHOD(call_sendMessage:(NSString *)uuid
                   content:(NSString *)content
                   contentType:(NSString *)contentType
                   messageType:(NSString *)messageType
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCallInvite *callInvite = self.callInviteMap[uuid];
-    TVOCall *call = self.callMap[uuid];
-    if (call) {
-        TVOCallMessage *callMessage = [TVOCallMessage messageWithContent:content
-                                                             messageType:messageType
-                                                                   block:^(TVOCallMessageBuilder *builder) {
-            builder.contentType = contentType;
-        }];
-        NSString *voiceEventSid = [call sendMessage:callMessage];
-        [self resolvePromise:resolver value:voiceEventSid];
-    } else if (callInvite) {
-        TVOCallMessage *callMessage = [TVOCallMessage messageWithContent:content
-                                                             messageType:messageType
-                                                                   block:^(TVOCallMessageBuilder *builder) {
-            builder.contentType = contentType;
-        }];
-        NSString *voiceEventSid = [callInvite sendMessage:callMessage];
-        [self resolvePromise:resolver value:voiceEventSid];
-    } else {
-        NSString *errorMessage = [NSString stringWithFormat:@"Call with %@ not found", uuid];
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
-    }
+    TVOCall *call = [self getCallFromMap:uuid rejecter:rejecter];
+    if (!call) return;
+
+    TVOCallMessage *callMessage = [self callMessageWithContent:content
+                                                   contentType:contentType
+                                                   messageType:messageType];
+    [self resolvePromise:resolver value:[call sendMessage:callMessage]];
+}
+
+- (TVOCallMessage *)callMessageWithContent:(NSString *)content
+                               contentType:(NSString *)contentType
+                               messageType:(NSString *)messageType {
+    return [TVOCallMessage messageWithContent:content
+                                  messageType:messageType
+                                        block:^(TVOCallMessageBuilder *builder) {
+        builder.contentType = contentType;
+    }];
 }
 
 #pragma mark - Bindings (Call Invite)
 
-- (TVOCallInvite *)getCallInviteFromMap:(NSString *)uuid resolver:(RCTPromiseResolveBlock)resolver {
+- (TVOCallInvite *)getCallInviteFromMap:(NSString *)uuid rejecter:(RCTPromiseRejectBlock)rejecter {
     TVOCallInvite *callInvite = self.callInviteMap[uuid];
     
     if (!callInvite) {
-        [self rejectPromiseWithName:resolver
+        [self rejectPromise:rejecter
             name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
             message:@"No matching call invite"
         ];
@@ -1013,9 +1014,11 @@ RCT_EXPORT_METHOD(call_sendMessage:(NSString *)uuid
 
 RCT_EXPORT_METHOD(callInvite_accept:(NSString *)uuid
                   acceptOptions:(NSDictionary *)acceptOptions
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
+    if (![self getCallInviteFromMap:uuid rejecter:rejecter]) return;
+
     NSArray<NSDictionary *> *iceServers = acceptOptions[kTwilioVoiceReactNativeCallOptionsKeyIceServers];
     NSString *iceTransportPolicy = acceptOptions[kTwilioVoiceReactNativeCallOptionsKeyIceTransportPolicy];
 
@@ -1032,7 +1035,7 @@ RCT_EXPORT_METHOD(callInvite_accept:(NSString *)uuid
         [self.iceTransportPolicyMap removeObjectForKey:uuid];
 
         if (!success) {
-            [self rejectPromiseWithCode:resolver code:@(error.code) message:error.localizedDescription];
+            [self rejectPromise:rejecter code:@(error.code) message:error.localizedDescription];
             return;
         }
 
@@ -1045,106 +1048,120 @@ RCT_EXPORT_METHOD(callInvite_accept:(NSString *)uuid
         }
 
         NSString *errorMessage = @"No matching call";
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
+        [self rejectPromise:rejecter name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
     }];
 }
 
 RCT_EXPORT_METHOD(callInvite_reject:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
+    if (![self getCallInviteFromMap:uuid rejecter:rejecter]) return;
+
     [self endCallWithUuid:[[NSUUID alloc] initWithUUIDString:uuid]];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-RCT_EXPORT_METHOD(callInvite_isValid:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+RCT_EXPORT_METHOD(callInvite_sendMessage:(NSString *)uuid
+                  content:(NSString *)content
+                  contentType:(NSString *)contentType
+                  messageType:(NSString *)messageType
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    [self resolvePromise:resolver value:@(YES)];
-}
-
-RCT_EXPORT_METHOD(callInvite_getCallSid:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid resolver:resolver];
+    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid rejecter:rejecter];
     if (!callInvite) return;
-    
-    [self resolvePromise:resolver value:callInvite.callSid];
-}
 
-RCT_EXPORT_METHOD(callInvite_getFrom:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid resolver:resolver];
-    if (!callInvite) return;
-    
-    [self resolvePromise:resolver value:callInvite.from];
-}
+    // The invite stays in the map after accept, but the native SDK drops messages sent on a settled invite.
+    if (self.callMap[uuid]) {
+        [self rejectPromise:rejecter
+            name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+            message:@"Attempt to send call message on settled call invite"
+        ];
+        return;
+    }
 
-RCT_EXPORT_METHOD(callInvite_getTo:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
-{
-    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid resolver:resolver];
-    if (!callInvite) return;
-    
-    [self resolvePromise:resolver value:callInvite.to];
+    TVOCallMessage *callMessage = [self callMessageWithContent:content
+                                                   contentType:contentType
+                                                   messageType:messageType];
+    [self resolvePromise:resolver value:[callInvite sendMessage:callMessage]];
 }
 
 RCT_EXPORT_METHOD(callInvite_updateCallerHandle:(NSString *)uuid
                   handle:(NSString *)handle
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid resolver:resolver];
+    TVOCallInvite *callInvite = [self getCallInviteFromMap:uuid rejecter:rejecter];
     if (!callInvite) return;
     
     [self updateCall:uuid callerHandle:handle];
     [self resolvePromise:resolver value:[NSNull null]];
 }
 
-- (TVOCancelledCallInvite *)getCancelledCallInviteFromMap:(NSString *)uuid resolver:(RCTPromiseResolveBlock)resolver {
-    TVOCancelledCallInvite *cancelledCallInvite = self.cancelledCallInviteMap[uuid];
-    if (!cancelledCallInvite) {
-        NSString *errorMessage = @"No matching cancelled call invite";
-        [self rejectPromiseWithName:resolver name:kTwilioVoiceReactNativeErrorCodeInvalidStateError message:errorMessage];
-        return nil;
-    }
-    
-    return cancelledCallInvite;
+#pragma mark - Bindings (PreflightTest)
+
+RCT_EXPORT_METHOD(voice_runPreflight:(NSString *)accessToken
+                  options:(NSDictionary *)jsPreflightOptions
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_voice_runPreflight:accessToken options:jsPreflightOptions resolver:resolver rejecter:rejecter];
 }
 
-RCT_EXPORT_METHOD(cancelledCallInvite_getCallSid:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+RCT_EXPORT_METHOD(preflightTest_getCallSid:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCancelledCallInvite *cancelledCallInvite = [self getCancelledCallInviteFromMap:uuid resolver:resolver];
-    if (!cancelledCallInvite) return;
-    
-    [self resolvePromise:resolver value:cancelledCallInvite.callSid];
+    [self impl_preflightTest_getCallSid:uuid resolver:resolver rejecter:rejecter];
 }
 
-RCT_EXPORT_METHOD(cancelledCallInvite_getFrom:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+RCT_EXPORT_METHOD(preflightTest_getEndTime:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCancelledCallInvite *cancelledCallInvite = [self getCancelledCallInviteFromMap:uuid resolver:resolver];
-    if (!cancelledCallInvite) return;
-    
-    [self resolvePromise:resolver value:cancelledCallInvite.from];
+    [self impl_preflightTest_getEndTime:uuid resolver:resolver rejecter:rejecter];
 }
 
-RCT_EXPORT_METHOD(cancelledCallInvite_getTo:(NSString *)uuid
-                  resolver:(RCTPromiseResolveBlock)resolver
-                  rejecter:(RCTPromiseRejectBlock)rejecter)
+RCT_EXPORT_METHOD(preflightTest_getLatestSample:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
 {
-    TVOCancelledCallInvite *cancelledCallInvite = [self getCancelledCallInviteFromMap:uuid resolver:resolver];
-    if (!cancelledCallInvite) return;
-    
-    [self resolvePromise:resolver value:cancelledCallInvite.to];
+    [self impl_preflightTest_getLatestSample:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getReport:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getReport:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getStartTime:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getStartTime:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_getState:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_getState:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_stop:(NSString *)uuid
+                  resolve:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_stop:uuid resolver:resolver rejecter:rejecter];
+}
+
+RCT_EXPORT_METHOD(preflightTest_flushEvents:(RCTPromiseResolveBlock)resolver
+                  reject:(RCTPromiseRejectBlock)rejecter)
+{
+    [self impl_preflightTest_flushEvents:resolver rejecter:rejecter];
 }
 
 #pragma mark - utility
@@ -1208,14 +1225,14 @@ RCT_EXPORT_METHOD(cancelledCallInvite_getTo:(NSString *)uuid
         return @"undefined";
     }
     
-    TVOCallQualityWarning warningValue = [warning intValue];
+    TVOCallQualityWarning warningValue = (TVOCallQualityWarning)[warning intValue];
     switch (warningValue) {
         case TVOCallQualityWarningHighRtt:
             return @"high-rtt";
         case TVOCallQualityWarningHighJitter:
             return @"high-jitter";
         case TVOCallQualityWarningHighPacketsLostFraction:
-            return @"high-packets-lost-fraction";
+            return @"high-packet-loss";
         case TVOCallQualityWarningLowMos:
             return @"low-mos";
         case TVOCallQualityWarningConstantAudioInputLevel:
