@@ -3,13 +3,13 @@ package com.twiliovoicereactnative;
 import static com.twiliovoicereactnative.CallRecordDatabase.CallRecord;
 
 import java.util.List;
-import java.util.Objects;
 
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.IBinder;
@@ -197,13 +197,28 @@ public class VoiceApplicationProxy {
 
   static Class<?> getMainActivityClass() {
     Context context = VoiceApplicationProxy.instance.context;
-    String packageName = context.getPackageName();
-    Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
-    ComponentName componentName = Objects.requireNonNull(launchIntent).getComponent();
+    PackageManager packageManager = context.getPackageManager();
+    Intent launchIntent = packageManager.getLaunchIntentForPackage(context.getPackageName());
+    ComponentName componentName = (null != launchIntent) ? launchIntent.getComponent() : null;
+    if (null == componentName) {
+      logger.warning("No launcher activity found");
+      return null;
+    }
+    String className = componentName.getClassName();
     try {
-      return Class.forName(Objects.requireNonNull(componentName).getClassName());
+      ActivityInfo activityInfo = packageManager.getActivityInfo(componentName, 0);
+      // An activity-alias launcher names the alias, which is not a class.
+      if (null != activityInfo.targetActivity) {
+        className = activityInfo.targetActivity;
+      }
+    } catch (PackageManager.NameNotFoundException e) {
+      logger.warning(e, String.format(
+        "Could not resolve the launcher \"%s\"", componentName.flattenToShortString()));
+    }
+    try {
+      return Class.forName(className);
     } catch (ClassNotFoundException e) {
-      e.printStackTrace();
+      logger.warning(e, String.format("Could not load the launcher class \"%s\"", className));
       return null;
     }
   }
