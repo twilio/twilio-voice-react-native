@@ -24,6 +24,12 @@ describe('mapNativeError', () => {
     expect((error as TwilioError).code).toBe(99999);
   });
 
+  it('maps a negative error code to TwilioError', () => {
+    const error = mapNativeError(createNativeRejection('-1009', 'foobar'));
+    expect((error as Error).constructor).toBe(TwilioError);
+    expect((error as TwilioError).code).toBe(-1009);
+  });
+
   it.each([
     ['InvalidArgumentError', InvalidArgumentError],
     ['InvalidStateError', InvalidStateError],
