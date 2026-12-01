@@ -5,6 +5,15 @@
 1.9.0 (In Progress)
 ===================
 
+## Features
+
+### RTCStats field names
+
+- `RTCStats.IceCandidatePairStats` has the new `requestsReceived` and
+  `responsesReceived` fields, and `RTCStats.RemoteTrackStats` has the new
+  `bytesReceived` field. These fields hold the values that the native layer
+  reports.
+
 ## Changes
 
 ### React Native 0.76 or later
@@ -50,6 +59,14 @@ reject with an `InvalidStateError` instead.
   rejects, because the audio session can only route to the speaker during a
   call. Earlier versions resolved in this case without routing to the speaker.
   Select the speaker during a call instead.
+
+### Deprecations
+
+- `RTCStats.IceCandidatePairStats.requestsReceieved`,
+  `RTCStats.IceCandidatePairStats.responsesRecieved` and
+  `RTCStats.RemoteTrackStats.bytesRecieved` are deprecated. These misspelled
+  fields never held a value. Use `requestsReceived`, `responsesReceived` and
+  `bytesReceived` instead.
 
 ## Fixes
 
