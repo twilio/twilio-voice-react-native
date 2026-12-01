@@ -27,12 +27,18 @@ The SDK now includes a TurboModule Codegen spec, and requires React Native
   Codegen on the SDK during every Android build. Codegen in React Native
   versions earlier than 0.76 does not support the SDK's spec.
 - **(Breaking)** iOS applications on React Native versions earlier than 0.76
-  fail to build when the New Architecture is enabled, because Codegen in those
-  versions does not support the SDK's spec.
+  fail to build, on both the New Architecture and the legacy architecture. The
+  SDK's iOS module now subclasses the base class that Codegen generates from
+  the SDK's spec. Codegen in React Native versions earlier than 0.76 does not
+  support the SDK's spec.
 - **(Breaking)** Android applications whose Gradle build does not include the
   React Native Gradle plugin fail to build with
   `Plugin with id 'com.facebook.react' not found`. Applications created from
   the React Native 0.71 or later template already include the plugin.
+- **(Breaking)** The SDK's `peerDependencies` now require `react-native`
+  `>=0.76`, so package managers warn when an application uses an earlier
+  version. Applications on React Native versions earlier than 0.76 should stay
+  on 1.8.x.
 
 ### Native failures now reject
 
