@@ -46,6 +46,10 @@ Earlier versions resolved `AudioDevice.select()` and `CallInvite.reject()` even
 when the native layer failed, and discarded the failure. These methods now
 reject with an `InvalidStateError` instead.
 
+In our testing, an unhandled rejection from these methods did not crash a
+release build on either platform. Applications should still handle the
+rejections, for example with `try` and `catch` around each `await`.
+
 - **(Breaking)** `AudioDevice.select()` rejects when the audio device cannot be
   selected. Earlier versions resolved, and the selection silently did not
   apply. `AudioDevice.select()` rejects in the following cases.
@@ -53,6 +57,11 @@ reject with an `InvalidStateError` instead.
   - On iOS, when the audio session refuses the route.
 - **(Breaking)** `CallInvite.reject()` rejects when no native call invite
   matches the `CallInvite` uuid.
+- **(Breaking)** On iOS, `CallInvite.accept()` rejects with an
+  `InvalidStateError` when no native call invite matches the `CallInvite`
+  uuid. Earlier versions never settled the promise in this case. For example,
+  no native call invite matches after the caller cancels the call invite, or
+  after the call invite is declined from the CallKit UI.
 - **(Breaking)** On Android, a method rejects with an `InvalidStateError`
   instead of an `InvalidArgumentError` when no native call or call invite
   matches the uuid. iOS already rejected with an `InvalidStateError` in this
@@ -66,6 +75,16 @@ reject with an `InvalidStateError` instead.
   call. Earlier versions resolved in this case without routing to the speaker.
   Select the speaker during a call instead.
 
+### Native module
+
+- The native module no longer exports methods that the SDK does not call.
+  Applications that call the SDK's native module directly should use the SDK's
+  JavaScript API instead.
+- `TwilioVoiceReactNative.m` and the `TwilioVoiceReactNative+*.m` category
+  files on iOS are now Objective-C++ files with the `.mm` extension.
+  Applications that patch these files, such as with `patch-package`, must
+  update the patches to the `.mm` file names.
+
 ### Deprecations
 
 - `RTCStats.IceCandidatePairStats.requestsReceieved`,
@@ -76,7 +95,16 @@ reject with an `InvalidStateError` instead.
 
 ## Fixes
 
+- `OutgoingCallMessage` objects now remove their native event listener after
+  the `Sent` or `Failure` event. Earlier versions kept the listener of every
+  sent message for the life of the application.
+
 ### Platform Specific Fixes
+
+#### Android
+
+- `CallInvite.isValid()` now resolves `true`. Earlier versions rejected,
+  because the Android native module did not implement the method.
 
 #### iOS
 
@@ -84,6 +112,11 @@ reject with an `InvalidStateError` instead.
   `twilio/twilio-voice-react-native` repository. Installs through React Native
   or Expo autolinking were not affected, because autolinking uses a `:path`
   entry and CocoaPods ignores `s.source` for it.
+- The high packet loss quality warning now arrives as
+  `Call.QualityWarning.HighPacketLoss` (`high-packet-loss`). Earlier versions
+  sent `high-packets-lost-fraction`, which matched no `Call.QualityWarning`
+  value. Applications that compared against `high-packets-lost-fraction`
+  should compare against `Call.QualityWarning.HighPacketLoss` instead.
 
 1.8.2 (In Progress)
 ===================
