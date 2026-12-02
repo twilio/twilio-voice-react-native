@@ -1058,6 +1058,15 @@ RCT_EXPORT_METHOD(callInvite_reject:(NSString *)uuid
 {
     if (![self getCallInviteFromMap:uuid rejecter:rejecter]) return;
 
+    // The invite stays in the map after accept, and ending the uuid would disconnect the accepted call.
+    if (self.callMap[uuid]) {
+        [self rejectPromise:rejecter
+            name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+            message:@"Attempt to reject settled call invite"
+        ];
+        return;
+    }
+
     [self endCallWithUuid:[[NSUUID alloc] initWithUUIDString:uuid]];
     [self resolvePromise:resolver value:[NSNull null]];
 }
@@ -1084,7 +1093,16 @@ RCT_EXPORT_METHOD(callInvite_sendMessage:(NSString *)uuid
     TVOCallMessage *callMessage = [self callMessageWithContent:content
                                                    contentType:contentType
                                                    messageType:messageType];
-    [self resolvePromise:resolver value:[callInvite sendMessage:callMessage]];
+    NSString *voiceEventSid = [callInvite sendMessage:callMessage];
+    // The native SDK returns an empty string when the native SDK drops the message.
+    if (voiceEventSid.length == 0) {
+        [self rejectPromise:rejecter
+            name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+            message:@"Attempt to send call message on settled call invite"
+        ];
+        return;
+    }
+    [self resolvePromise:resolver value:voiceEventSid];
 }
 
 RCT_EXPORT_METHOD(callInvite_updateCallerHandle:(NSString *)uuid

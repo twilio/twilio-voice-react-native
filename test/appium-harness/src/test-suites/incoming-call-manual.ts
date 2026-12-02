@@ -3,9 +3,11 @@ import { Platform } from 'react-native';
 import {
   Call,
   CallInvite,
+  OutgoingCallMessage,
   TwilioErrors,
   Voice,
 } from '@twilio/voice-react-native-sdk';
+import type { CallMessage } from '@twilio/voice-react-native-sdk';
 import type { UseTestSuite } from '../test-suites';
 import { delay } from '../utilities/delay';
 import { expect } from '../utilities/expect';
@@ -53,6 +55,28 @@ const SETTLE_DELAY_MS = 2_000;
  * failed variant left connected. Short, because no tester action is involved.
  */
 const TEARDOWN_DISCONNECT_TIMEOUT_MS = 10_000;
+
+/** How long to wait for an `OutgoingCallMessage` to raise `Sent` or `Failure`. */
+const MESSAGE_SETTLE_TIMEOUT_MS = 15_000;
+
+/**
+ * The native SDK fails a call invite message with this code until the call
+ * invite starts ringing, which happens shortly after the call invite arrives.
+ */
+const NOT_RINGING_ERROR_CODE = 31211;
+
+/** How many times to send on a call invite that has not started ringing yet. */
+const NOT_RINGING_SEND_ATTEMPTS = 5;
+
+/** How long to wait before sending again on a call invite that is not ringing. */
+const NOT_RINGING_RETRY_DELAY_MS = 1_000;
+
+/** A message the API accepts, sent on the call invite. */
+const INVITE_MESSAGE: CallMessage = {
+  content: { suite: 'incoming-call-test-manual' },
+  contentType: 'application/json',
+  messageType: 'user-defined-message',
+};
 
 type Context = {
   voice: Voice;
@@ -239,6 +263,103 @@ const acceptFromJs = async (callInvite: CallInvite, log: Log): Promise<Call> => 
   return call;
 };
 
+type MessageOutcome =
+  | { kind: 'sent' }
+  | { kind: 'failure'; error: unknown }
+  | { kind: 'timeout' };
+
+/**
+ * Sends `INVITE_MESSAGE` once and waits for the `OutgoingCallMessage` to raise
+ * `Sent` or `Failure`. The SDK holds the message events until after
+ * `sendMessage` resolves, so binding after the `await` misses nothing.
+ */
+const sendInviteMessageOnce = async (
+  callInvite: CallInvite,
+  log: Log,
+): Promise<MessageOutcome> => {
+  const outgoingCallMessage = await callInvite.sendMessage(INVITE_MESSAGE);
+
+  const outcome = await new Promise<MessageOutcome>((resolve) => {
+    let settled = false;
+
+    const settle = (result: MessageOutcome) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeoutId);
+      outgoingCallMessage.off(OutgoingCallMessage.Event.Sent, onSent);
+      outgoingCallMessage.off(OutgoingCallMessage.Event.Failure, onFailure);
+      resolve(result);
+    };
+
+    const timeoutId = setTimeout(
+      () => settle({ kind: 'timeout' }),
+      MESSAGE_SETTLE_TIMEOUT_MS,
+    );
+
+    function onSent() {
+      settle({ kind: 'sent' });
+    }
+
+    function onFailure(error: unknown) {
+      settle({ kind: 'failure', error });
+    }
+
+    outgoingCallMessage.on(OutgoingCallMessage.Event.Sent, onSent);
+    outgoingCallMessage.on(OutgoingCallMessage.Event.Failure, onFailure);
+  });
+
+  log.info(
+    JSON.stringify({
+      messageSid: outgoingCallMessage.getSid(),
+      outcome:
+        outcome.kind === 'failure'
+          ? `failure: ${describeError(outcome.error)}`
+          : outcome.kind,
+    }),
+  );
+
+  return outcome;
+};
+
+const isNotRingingFailure = (outcome: MessageOutcome) =>
+  outcome.kind === 'failure' &&
+  outcome.error instanceof TwilioErrors.TwilioError &&
+  outcome.error.code === NOT_RINGING_ERROR_CODE;
+
+/**
+ * Asserts that a message sent on a pending invite raises `Sent`. The public API
+ * has no event for when the call invite starts ringing, so the message is sent
+ * again while the native SDK fails it for that reason.
+ */
+const sendOnPendingInvite = async (callInvite: CallInvite, log: Log) => {
+  let outcome = await sendInviteMessageOnce(callInvite, log);
+  for (
+    let attempt = 1;
+    attempt < NOT_RINGING_SEND_ATTEMPTS && isNotRingingFailure(outcome);
+    attempt++
+  ) {
+    await delay(NOT_RINGING_RETRY_DELAY_MS);
+    outcome = await sendInviteMessageOnce(callInvite, log);
+  }
+
+  expect(outcome.kind, 'the OutgoingCallMessage outcome').toBe('sent');
+};
+
+/**
+ * Asserts that `promise` rejects with an `InvalidStateError`.
+ */
+const expectInvalidState = async (promise: Promise<unknown>, label: string) => {
+  const result = await safelySettlePromise(promise);
+
+  expect(result.status, label).toBe('rejected');
+  expect(
+    result.status === 'rejected' ? result.error : undefined,
+    `${label} rejection reason`,
+  ).toBeInstanceOf(TwilioErrors.InvalidStateError);
+};
+
 const VARIANTS = {
   'native-accept-native-disconnect': {
     setup: `accept from the ${SYSTEM_UI}, then hang up from the ${SYSTEM_UI}`,
@@ -283,9 +404,30 @@ const VARIANTS = {
     },
   },
   'js-accept-js-disconnect': {
-    setup: 'the suite accepts and hangs up; no tester action after the call',
+    setup:
+      'the suite sends a message, accepts and hangs up; no tester action ' +
+      'after the call',
     run: async ({ callInvite, log }) => {
+      await sendOnPendingInvite(callInvite, log);
+
       const call = await acceptFromJs(callInvite, log);
+
+      // `CallInvite.sendMessage()` has no JS state check, so this reaches native.
+      await expectInvalidState(
+        callInvite.sendMessage(INVITE_MESSAGE),
+        'callInvite.sendMessage() after accept',
+      );
+
+      // The JS state check rejects first here, because `Accepted` has set the
+      // state. The assertions still guard that reject() never ends the call.
+      await expectInvalidState(
+        callInvite.reject(),
+        'callInvite.reject() after accept',
+      );
+      expect(
+        call.getState() === Call.State.Disconnected,
+        'the call disconnected after callInvite.reject()',
+      ).toBe(false);
 
       await delay(SETTLE_DELAY_MS);
 
@@ -338,6 +480,12 @@ const VARIANTS = {
       expect(args, 'CallInvite.Event.Rejected was also raised').not.toBeNull();
       expect(callInvite.getState(), 'callInvite.getState()').toBe(
         CallInvite.State.Rejected,
+      );
+
+      // `CallInvite.sendMessage()` has no JS state check, so this reaches native.
+      await expectInvalidState(
+        callInvite.sendMessage(INVITE_MESSAGE),
+        'callInvite.sendMessage() after reject',
       );
     },
   },

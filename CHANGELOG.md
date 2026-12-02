@@ -67,6 +67,13 @@ rejections, for example with `try` and `catch` around each `await`.
   sent the message on the accepted call instead. Android already rejected in
   this case. Use `Call.sendMessage()` on the `Call` that `CallInvite.accept()`
   resolves with instead.
+- **(Breaking)** On iOS, `CallInvite.reject()` rejects with an
+  `InvalidStateError` after the `CallInvite` is accepted. Earlier versions
+  disconnected the accepted call instead.
+- **(Breaking)** On iOS, `CallInvite.sendMessage()` rejects with an
+  `InvalidStateError` when the native SDK drops the message. Earlier versions
+  resolved with an `OutgoingCallMessage` that never raised the `Sent` or
+  `Failure` event.
 - **(Breaking)** On Android, a method rejects with an `InvalidStateError`
   instead of an `InvalidArgumentError` when no native call or call invite
   matches the uuid. iOS already rejected with an `InvalidStateError` in this
