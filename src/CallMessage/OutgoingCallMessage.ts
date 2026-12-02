@@ -167,9 +167,14 @@ export class OutgoingCallMessage extends IncomingCallMessage {
    */
   private _nativeEventSubscription: { remove(): void };
   /**
+   * Constructor for the {@link (OutgoingCallMessage:class)} class. This should
+   * not be invoked by third-party code.
+   *
    * @param nativeEventSubscription - A subscription that already forwards
    * native call message events to this message. When it is omitted, the
    * message subscribes itself.
+   *
+   * @internal
    */
   constructor(
     { content, contentType, messageType, voiceEventSid }: NativeCallMessageInfo,

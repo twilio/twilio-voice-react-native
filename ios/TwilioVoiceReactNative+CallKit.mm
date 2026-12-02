@@ -5,15 +5,15 @@
 //  Copyright © 2022 Twilio, Inc. All rights reserved.
 //
 
-@import CallKit;
-@import TwilioVoice;
+#import <CallKit/CallKit.h>
+#import <TwilioVoice/TwilioVoice.h>
 
 #import "TwilioVoiceReactNative.h"
 #import "TwilioVoiceReactNativeConstants.h"
 
 NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native";
 
-@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, TVOCallDelegate, AVAudioPlayerDelegate>
+@interface TwilioVoiceReactNative (CallKit) <CXProviderDelegate, TVOCallDelegate, TVOCallMessageDelegate, AVAudioPlayerDelegate>
 
 @end
 
@@ -66,9 +66,9 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
     self.callKitCallController = [CXCallController new];
 }
 
-- (NSString *)getDisplayName:(NSString *)template
+- (NSString *)getDisplayName:(NSString *)contactHandleTemplate
             customParameters:(NSDictionary<NSString *, NSString *> *)customParameters {
-    NSString *processedTemplate = template;
+    NSString *processedTemplate = contactHandleTemplate;
     for (NSString *paramKey in customParameters) {
         NSString *paramValue = customParameters[paramKey];
         NSString *wrappedParamKey = [NSString stringWithFormat:@"${%@}", paramKey];
@@ -86,7 +86,7 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
     NSUserDefaults *preferences = [NSUserDefaults standardUserDefaults];
     NSString *preferenceKey = @"incomingCallContactHandleTemplate";
     if ([preferences objectForKey:preferenceKey] != nil) {
-        const NSString *preferenceVal = [preferences stringForKey:preferenceKey];
+        NSString *preferenceVal = [preferences stringForKey:preferenceKey];
         if ([preferenceVal length] > 0) {
             handleName = [self getDisplayName:preferenceVal customParameters:[callInvite customParameters]];
         }
@@ -158,7 +158,8 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
                   contactHandle:(NSString *)contactHandle
                      iceServers:(NSArray<NSDictionary *> * _Nullable)iceServers
              iceTransportPolicy:(NSString * _Nullable)iceTransportPolicy
-                       resolver:(RCTPromiseResolveBlock)resolver {
+                       resolver:(RCTPromiseResolveBlock)resolver
+                       rejecter:(RCTPromiseRejectBlock)rejecter {
     self.accessToken = accessToken;
     self.twimlParams = params;
 
@@ -179,8 +180,8 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
 
     // Stored before the transaction starts. The completion block below can run
     // on any queue and is the settle path when the transaction fails, so it has
-    // to be able to find the resolver as soon as it runs.
-    [self storeCallPromiseResolver:resolver forUuid:uuid.UUIDString];
+    // to be able to find the promise as soon as it runs.
+    [self storeCallPromiseResolve:resolver reject:rejecter forUuid:uuid.UUIDString];
 
     CXStartCallAction *startCallAction = [[CXStartCallAction alloc] initWithCallUUID:uuid handle:callHandle];
     CXTransaction *transaction = [[CXTransaction alloc] initWithAction:startCallAction];
@@ -212,19 +213,19 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
             [self.iceServersMap removeObjectForKey:uuid.UUIDString];
             [self.iceTransportPolicyMap removeObjectForKey:uuid.UUIDString];
 
-            // Settle the promise `voice_connect_ios` handed over. Its resolver
-            // is otherwise only invoked from `performVoiceCallWithUUID`, which
+            // Settle the promise `voice_connect_ios` handed over. The promise
+            // is otherwise only settled from `performVoiceCallWithUUID`, which
             // CallKit never calls when the transaction itself fails, so
             // `Voice.connect()` stayed pending for the lifetime of the app and
             // the caller saw a hang rather than an error. Taken rather than
             // read, so that `performVoiceCallWithUUID` cannot settle it too.
-            RCTPromiseResolveBlock resolver = [self takeCallPromiseResolverForUuid:uuid.UUIDString];
-            if (resolver) {
-                [self rejectPromiseWithName:resolver
-                                       name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
-                                    message:[NSString stringWithFormat:
-                                             @"CallKit rejected the start-call transaction: %@",
-                                             [error localizedDescription]]];
+            TwilioVoiceReactNativeCallPromise *promise = [self takeCallPromiseForUuid:uuid.UUIDString];
+            if (promise) {
+                [self rejectPromise:promise.reject
+                               name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+                            message:[NSString stringWithFormat:
+                                     @"CallKit rejected the start-call transaction: %@",
+                                     [error localizedDescription]]];
             }
         } else {
             NSLog(@"StartCallAction transaction request successful");
@@ -271,16 +272,16 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
     // settle this promise as well. A nil `call` used to fall through without
     // settling it at all, which left `Voice.connect()` pending for the lifetime
     // of the application.
-    RCTPromiseResolveBlock resolver = [self takeCallPromiseResolverForUuid:uuidString];
+    TwilioVoiceReactNativeCallPromise *promise = [self takeCallPromiseForUuid:uuidString];
     if (call) {
         self.callMap[call.uuid.UUIDString] = call;
-        if (resolver) {
-            [self resolvePromise:resolver value:[self callInfo:call]];
+        if (promise) {
+            [self resolvePromise:promise.resolve value:[self callInfo:call]];
         }
-    } else if (resolver) {
-        [self rejectPromiseWithName:resolver
-                               name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
-                            message:@"The Twilio Voice SDK could not create the call."];
+    } else if (promise) {
+        [self rejectPromise:promise.reject
+                       name:kTwilioVoiceReactNativeErrorCodeInvalidStateError
+                    message:@"The Twilio Voice SDK could not create the call."];
     }
     self.callKitCompletionCallback = completionHandler;
 }
@@ -377,9 +378,9 @@ NSString * const kDefaultCallKitConfigurationName = @"Twilio Voice React Native"
 
     [self.callKitProvider reportOutgoingCallWithUUID:action.callUUID startedConnectingAtDate:[NSDate date]];
 
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof(self) weakSelf = self;
     [self performVoiceCallWithUUID:action.callUUID client:nil completion:^(BOOL success, NSError *error) {
-        __strong typeof(self) strongSelf = weakSelf;
+        __strong __typeof(self) strongSelf = weakSelf;
         if (success) {
             NSLog(@"performVoiceCallWithUUID successful");
             [strongSelf.callKitProvider reportOutgoingCallWithUUID:action.callUUID connectedAtDate:[NSDate date]];

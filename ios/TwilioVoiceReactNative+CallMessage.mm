@@ -5,7 +5,7 @@
 //  Copyright © 2024 Twilio, Inc. All rights reserved.
 //
 
-@import TwilioVoice;
+#import <TwilioVoice/TwilioVoice.h>
 
 #import "TwilioVoiceReactNative.h"
 #import "TwilioVoiceReactNativeConstants.h"
