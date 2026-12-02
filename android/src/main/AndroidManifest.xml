@@ -27,6 +27,15 @@
       android:name=".VoiceService"
       android:foregroundServiceType="microphone"
       android:exported="false" />
+    <activity
+      android:name=".NotificationTrampolineActivity"
+      android:exported="false"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:showWhenLocked="true"
+      tools:targetApi="27" />
 
     <provider
       android:name="androidx.startup.InitializationProvider"

@@ -41,15 +41,12 @@ public class VoiceActivityProxy {
     logger.debug("onCreate(): invoked");
     requestPermissionsOnce(context, notifier);
     applyWindowFlags(context);
-    // handle any incoming intents
-    handleIntent(context.getIntent());
   }
   public void onDestroy() {
     logger.debug("onDestroy(): invoked");
   }
   public void onNewIntent(Intent intent) {
     logger.debug("onNewIntent(...): invoked");
-    handleIntent(intent);
   }
   /**
    * Lets the activity show when the screen is locked.
@@ -98,17 +95,6 @@ public class VoiceActivityProxy {
       }
     }
     return true;
-  }
-  private void handleIntent(Intent intent) {
-    String action = intent.getAction();
-    if ((null != action) && (!action.equals(Constants.ACTION_PUSH_APP_TO_FOREGROUND))) {
-      // Accept is an activity PendingIntent, so forwarding is its only path to VoiceService. The
-      // copy constructor preserves extras (including the notification id); setFlags(0) resets flags only.
-      Intent copiedIntent = new Intent(intent);
-      copiedIntent.setClass(context.getApplicationContext(), VoiceService.class);
-      copiedIntent.setFlags(0);
-      context.getApplicationContext().startService(copiedIntent);
-    }
   }
 
   static {

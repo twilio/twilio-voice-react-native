@@ -172,7 +172,7 @@ public class VoiceService extends Service {
         foregroundAndDeprioritizeIncomingCallNotification(callRecord);
         break;
       case ACTION_PUSH_APP_TO_FOREGROUND:
-        // Normally consumed by VoiceActivityProxy and never forwarded to the service; ignore if it is.
+        // The body taps target the launcher activity, and the trampoline does not forward this action.
         logger.warning("VoiceService received foreground request, ignoring");
         break;
       default:
