@@ -379,8 +379,8 @@ class NotificationUtility {
   }
 
   /**
-   * Builds an incoming call PendingIntent to the trampoline. A launcher must resolve, so an app
-   * without one still throws the 1.8 NullPointerException here.
+   * Builds an incoming call PendingIntent to the trampoline. Throws NullPointerException when no
+   * launcher activity resolves.
    */
   private static PendingIntent constructPendingIntentForTrampoline(@NonNull Context context,
                                                                    @NonNull final CallRecord callRecord,

@@ -61,32 +61,32 @@ class VoiceModuleProxy {
       }
 
       ConnectOptions connectOptions = builder.build();
-      try {
-        final Call call = VoiceApplicationProxy.getVoiceServiceApi().connect(
-          connectOptions,
-          new CallListenerProxy(
+      // A lazy initialization can still be waiting for the VoiceService binding.
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> {
+        try {
+          final Call call = voiceServiceApi.connect(
+            connectOptions,
+            new CallListenerProxy(uuid, voiceServiceApi.getServiceContext())
+          );
+
+          CallRecordDatabase.CallRecord callRecord = new CallRecordDatabase.CallRecord(
             uuid,
-            VoiceApplicationProxy.getVoiceServiceApi().getServiceContext()
-          )
-        );
+            call,
+            callRecipient,
+            twimlParams,
+            CallRecordDatabase.CallRecord.Direction.OUTGOING,
+            notificationDisplayName
+          );
 
-        CallRecordDatabase.CallRecord callRecord = new CallRecordDatabase.CallRecord(
-          uuid,
-          call,
-          callRecipient,
-          twimlParams,
-          CallRecordDatabase.CallRecord.Direction.OUTGOING,
-          notificationDisplayName
-        );
+          VoiceApplicationProxy.getCallRecordDatabase().add(callRecord);
 
-        VoiceApplicationProxy.getCallRecordDatabase().add(callRecord);
-
-        // notify JS layer
-        final WritableMap jsCall = ReactNativeArgumentsSerializer.serializeCall(callRecord);
-        promise.resolve(jsCall);
-      } catch (SecurityException e) {
-        promise.rejectWithCode(31401, e.getMessage());
-      }
+          // notify JS layer
+          final WritableMap jsCall = ReactNativeArgumentsSerializer.serializeCall(callRecord);
+          promise.resolve(jsCall);
+        } catch (SecurityException e) {
+          promise.rejectWithCode(31401, e.getMessage());
+        }
+      });
     });
   }
 

@@ -92,8 +92,11 @@ also sets `com.twilio.voice.launcher_permission_prompt`, the user still sees
 one permission request with the `VoiceActivityProxy` rationale toasts.
 
 The SDK now handles the incoming call notification actions itself.
-`VoiceActivityProxy.onNewIntent()` no longer does anything, and the
-`VoiceApplicationProxy.onCreate()` call finds the SDK already set up.
+`VoiceActivityProxy.onNewIntent()` no longer does anything. The
+`VoiceApplicationProxy.onCreate()` call does nothing unless the application
+removed the `androidx.startup.InitializationProvider` entry from its manifest.
+In that case, the `VoiceApplicationProxy.onCreate()` call is what sets up the
+SDK, so keep the call.
 
 The rest of this section shows the 1.8 wiring. Please reference this folder
 for our implementation:

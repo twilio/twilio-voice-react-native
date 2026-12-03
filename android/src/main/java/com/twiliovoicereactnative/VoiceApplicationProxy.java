@@ -179,7 +179,7 @@ public class VoiceApplicationProxy {
   /**
    * Registers {@link LauncherActivityCallbacks} when the host manifest turns on
    * at least one launcher meta-data key. An app without the keys runs no SDK
-   * code at activity creation, as in 1.8.
+   * code at activity creation.
    */
   private void registerLauncherActivityCallbacks() {
     boolean windowFlags = false;

@@ -11,7 +11,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Applies the 1.8 `VoiceActivityProxy` set-up to the launcher activity, so an
+ * Applies the `VoiceActivityProxy` set-up to the launcher activity, so an
  * app without `VoiceActivityProxy` can opt in through manifest meta-data. See
  * {@link Constants#LAUNCHER_WINDOW_FLAGS_METADATA} and
  * {@link Constants#LAUNCHER_PERMISSION_PROMPT_METADATA}.

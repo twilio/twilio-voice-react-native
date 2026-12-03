@@ -59,14 +59,14 @@ class CallInviteModuleProxy {
       callRecord.setCallAcceptedPromise(promise);
       callRecord.setIceOptions(iceOptions);
 
-      try {
-        VoiceApplicationProxy
-          .getVoiceServiceApi()
-          .acceptCall(callRecord);
-      } catch (SecurityException e) {
-        logger.error(e.toString());
-        promise.rejectWithCode(31401, e.getMessage());
-      }
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> {
+        try {
+          voiceServiceApi.acceptCall(callRecord);
+        } catch (SecurityException e) {
+          logger.error(e.toString());
+          promise.rejectWithCode(31401, e.getMessage());
+        }
+      });
     });
   }
 
@@ -80,9 +80,7 @@ class CallInviteModuleProxy {
       callRecord.setCallRejectedPromise(promise);
 
       // Send Event to service
-      VoiceApplicationProxy
-        .getVoiceServiceApi()
-        .rejectCall(callRecord);
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> voiceServiceApi.rejectCall(callRecord));
     });
   }
 

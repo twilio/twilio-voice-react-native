@@ -83,7 +83,7 @@ const LAUNCHER_OPTIONS = [
 ];
 
 /**
- * An absent option keeps the 1.8 behavior on. A present option must be a
+ * An absent option turns the behavior on. A present option must be a
  * boolean. The `in` check makes an explicit `undefined`, such as an unset
  * environment variable, fail the prebuild instead of keeping the behavior on.
  */
@@ -102,9 +102,8 @@ function launcherMetaDataValue(opts, option) {
 
 /**
  * Writes the keys that turn on the library's launcher activity window flags
- * and permission prompt, which the 1.8 `MainActivity` wiring used to provide.
- * The options are validated before the mod runs, so a bad value fails every
- * prebuild, iOS included.
+ * and permission prompt. The options are validated before the mod runs, so a
+ * bad value fails every prebuild, iOS included.
  */
 function withVoiceLauncherMetaData(config, opts) {
   const items = LAUNCHER_OPTIONS.map(([option, name]) => [

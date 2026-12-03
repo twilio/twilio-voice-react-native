@@ -367,6 +367,15 @@ public class VoiceService extends Service {
   private void foregroundAndDeprioritizeIncomingCallNotification(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("foregroundAndDeprioritizeIncomingCallNotification: " + callRecord.getUuid());
 
+    // A deferred deprioritize can arrive after an Accept that was sent first. Reposting the incoming
+    // call notification then would replace the in-call notification.
+    if ((null == callRecord.getCallInvite())
+      || (CallRecordDatabase.CallRecord.CallInviteState.ACTIVE != callRecord.getCallInviteState())
+      || (null != callRecord.getVoiceCall())) {
+      logger.debug("Ignoring the deprioritize for a settled invite: " + callRecord.getUuid());
+      return;
+    }
+
     // cancel existing notification & put up in call
     Notification notification = NotificationUtility.createIncomingCallNotification(
       VoiceService.this,

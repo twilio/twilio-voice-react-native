@@ -111,7 +111,9 @@ rejections, for example with `try` and `catch` around each `await`.
 
 - The SDK now sets itself up before `Application.onCreate()` runs. A
   `VoiceApplicationProxy.onCreate()` call in an application that keeps the 1.8
-  wiring finds the SDK already set up, and does nothing.
+  wiring then does nothing. When the application removed the
+  `androidx.startup.InitializationProvider` entry, the
+  `VoiceApplicationProxy.onCreate()` call is what sets up the SDK.
 - The SDK adds the `androidx.startup:startup-runtime` 1.1.1 dependency, and
   merges an `androidx.startup.InitializationProvider` entry into the
   application manifest. An application that removes that entry still works.
