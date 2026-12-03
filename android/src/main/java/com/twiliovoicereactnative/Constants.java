@@ -31,4 +31,14 @@ class Constants {
    * the incoming-call path, which runs before any JavaScript.
    */
   public static final String EXPO_VERSION_METADATA = "com.twilio.voice.expo_version";
+  /**
+   * Manifest meta-data that turns on the window flags for the launcher
+   * activity, applied by {@link LauncherActivityCallbacks}. Defaults to false.
+   */
+  public static final String LAUNCHER_WINDOW_FLAGS_METADATA = "com.twilio.voice.launcher_window_flags";
+  /**
+   * Manifest meta-data that turns on the permission prompt for the launcher
+   * activity, shown by {@link LauncherActivityCallbacks}. Defaults to false.
+   */
+  public static final String LAUNCHER_PERMISSION_PROMPT_METADATA = "com.twilio.voice.launcher_permission_prompt";
 }

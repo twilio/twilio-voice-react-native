@@ -14,6 +14,24 @@
   `bytesReceived` field. These fields hold the values that the native layer
   reports.
 
+### Android Initialization
+
+- The Android SDK now sets itself up when the application process starts,
+  through `androidx.startup`. An application no longer needs the
+  `VoiceApplicationProxy` and `VoiceActivityProxy` wiring in `MainApplication`
+  and `MainActivity`. Applications that keep the wiring do not need to change.
+  See the Android getting-started guides.
+- An application without `VoiceActivityProxy` can turn on the 1.8 launcher
+  activity behavior with two `AndroidManifest.xml` meta-data keys. Both keys
+  default to `false`.
+  - `com.twilio.voice.launcher_window_flags` lets the launcher activity show
+    over the lock screen.
+  - `com.twilio.voice.launcher_permission_prompt` makes the launcher activity
+    request the microphone, Bluetooth and notification permissions.
+- The Expo config plugin has the new `launcherWindowFlags` and
+  `launcherPermissionPrompt` options. Both default to `true`. Set an option to
+  `false` to turn off its key.
+
 ## Changes
 
 ### React Native 0.76 or later
@@ -89,6 +107,36 @@ rejections, for example with `try` and `catch` around each `await`.
   call. Earlier versions resolved in this case without routing to the speaker.
   Select the speaker during a call instead.
 
+### Android Initialization
+
+- The SDK now sets itself up before `Application.onCreate()` runs. A
+  `VoiceApplicationProxy.onCreate()` call in an application that keeps the 1.8
+  wiring finds the SDK already set up, and does nothing.
+- The SDK adds the `androidx.startup:startup-runtime` 1.1.1 dependency, and
+  merges an `androidx.startup.InitializationProvider` entry into the
+  application manifest. An application that removes that entry still works.
+  The SDK then sets itself up the first time the application uses it.
+- The incoming call notification, its body tap and its Accept action now open
+  an activity inside the SDK. That activity handles the action and then starts
+  the launcher activity with the original intent. The launcher activity can
+  receive that intent with `FLAG_ACTIVITY_BROUGHT_TO_FRONT` added.
+- `VoiceActivityProxy.onNewIntent()` and `VoiceActivityProxy.onCreate()` no
+  longer pass the activity intent to the SDK. Launch intents and deep-link
+  intents to the launcher activity no longer start the SDK's `VoiceService`.
+- An incoming call notification that a 1.8 build posted, and that still shows
+  after the upgrade, only opens the application.
+- The Expo config plugin no longer edits `MainApplication.kt` and
+  `MainActivity.kt`. The plugin writes the two launcher meta-data keys
+  instead. Clean the native projects when you prebuild after the upgrade, so
+  the native projects are generated without the 1.8 edits. A project that
+  keeps the 1.8 edits, such as one upgraded without a clean prebuild, still
+  builds and still works.
+- The Expo config plugin no longer fails the prebuild when another config
+  plugin overrides `onNewIntent`, `onDestroy` or `onTerminate`, or when
+  `MainApplication` or `MainActivity` is a Java file. The plugin now fails the
+  prebuild when `launcherWindowFlags` or `launcherPermissionPrompt` is not
+  `true` or `false`.
+
 ### Native module
 
 - The native module no longer exports methods that the SDK does not call.
@@ -119,6 +167,17 @@ rejections, for example with `try` and `catch` around each `await`.
 
 - `CallInvite.isValid()` now resolves `true`. Earlier versions rejected,
   because the Android native module did not implement the method.
+- An application whose launcher is an `activity-alias` no longer crashes when
+  the SDK shows the incoming call notification.
+- An application without the `VoiceApplicationProxy` and `VoiceActivityProxy`
+  wiring now receives and answers incoming calls.
+- An application without the `VoiceActivityProxy` wiring now answers a call
+  from the notification Accept action, and now raises
+  `CallInvite.Event.NotificationTapped` when the user taps the notification.
+  Earlier versions only opened the application.
+- `VoiceApplicationProxy.onCreate()` now sets up the SDK once, however many
+  `VoiceApplicationProxy` objects the application creates. Earlier versions
+  replaced the first `VoiceApplicationProxy` with each new one.
 
 #### iOS
 

@@ -100,6 +100,12 @@ public class VoiceService extends Service {
   }
 
   @Override
+  public void onCreate() {
+    super.onCreate();
+    VoiceInitializer.ensureInitialized(this, "VoiceService");
+  }
+
+  @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
     // apparently the system can recreate the service without sending it an intent so protect
     // against that case (GH-430).
@@ -166,7 +172,7 @@ public class VoiceService extends Service {
         foregroundAndDeprioritizeIncomingCallNotification(callRecord);
         break;
       case ACTION_PUSH_APP_TO_FOREGROUND:
-        // Normally consumed by VoiceActivityProxy and never forwarded to the service; ignore if it is.
+        // The body taps target the launcher activity, and the trampoline does not forward this action.
         logger.warning("VoiceService received foreground request, ignoring");
         break;
       default:
@@ -236,6 +242,7 @@ public class VoiceService extends Service {
   }
   private void acceptCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("acceptCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // verify that mic permissions have been granted and if not, throw a error
     if (ActivityCompat.checkSelfPermission(VoiceService.this,
@@ -298,6 +305,7 @@ public class VoiceService extends Service {
   }
   private void rejectCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("rejectCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // remove call record
     getCallRecordDatabase().remove(callRecord);
@@ -328,6 +336,7 @@ public class VoiceService extends Service {
   }
   private void cancelCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("CancelCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // take down notification
     removeNotification(callRecord.getNotificationId());
