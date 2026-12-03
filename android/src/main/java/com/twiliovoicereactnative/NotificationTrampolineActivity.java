@@ -14,6 +14,7 @@ import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 
 import java.util.HashMap;
@@ -33,6 +34,8 @@ public final class NotificationTrampolineActivity extends Activity {
   // One pending forward per call, so repeated taps do not stack. Main thread only.
   private static final Map<UUID, DeferredDeprioritize> pendingDeprioritize = new HashMap<>();
 
+  private boolean dismissKeyguardOnFocus = false;
+
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
@@ -44,6 +47,81 @@ public final class NotificationTrampolineActivity extends Activity {
     final Intent intent = getIntent();
     logger.debug("onCreate(): " + intent.getAction());
     forwardToVoiceService(intent);
+    if (needsKeyguardDismissal(intent)) {
+      dismissKeyguardOnFocus = true;
+      return;
+    }
+    startLauncherAndFinish(intent);
+  }
+
+  /**
+   * Requests the keyguard dismissal once the trampoline window has focus. SystemUI cancels the
+   * unlock prompt of an earlier request during the notification launch animation. The keyguard
+   * can still report locked in onCreate() during an unlock, so the check repeats here.
+   */
+  @Override
+  public void onWindowFocusChanged(boolean hasFocus) {
+    super.onWindowFocusChanged(hasFocus);
+    if (!hasFocus || !dismissKeyguardOnFocus) {
+      return;
+    }
+    dismissKeyguardOnFocus = false;
+    final KeyguardManager keyguardManager =
+      (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+    if (keyguardManager.isKeyguardLocked() && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)) {
+      requestKeyguardDismissal();
+    } else {
+      startLauncherAndFinish(getIntent());
+    }
+  }
+
+  /**
+   * A tap on the lock screen starts the trampoline without the unlock prompt, because the
+   * trampoline shows when locked. A launcher activity without the window flags then resumes
+   * behind the keyguard, and the tap shows nothing. The full-screen intent is a system launch, so
+   * the full-screen intent never asks for the unlock.
+   */
+  private boolean needsKeyguardDismissal(@NonNull Intent intent) {
+    if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+      || intent.hasCategory(Constants.CATEGORY_FULL_SCREEN_INTENT)
+      || VoiceApplicationProxy.launcherShowsWhenLocked()) {
+      return false;
+    }
+    final KeyguardManager keyguardManager =
+      (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+    return keyguardManager.isKeyguardLocked();
+  }
+
+  /**
+   * Starts the launcher activity after the unlock prompt settles. A cancelled prompt still starts
+   * the launcher activity, so the application is in front after a later unlock.
+   */
+  @RequiresApi(Build.VERSION_CODES.O)
+  private void requestKeyguardDismissal() {
+    logger.debug("Requesting the keyguard dismissal");
+    final KeyguardManager keyguardManager =
+      (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+    keyguardManager.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+      @Override
+      public void onDismissError() {
+        logger.debug("The keyguard dismissal failed");
+        startLauncherAndFinish(getIntent());
+      }
+
+      @Override
+      public void onDismissSucceeded() {
+        startLauncherAndFinish(getIntent());
+      }
+
+      @Override
+      public void onDismissCancelled() {
+        logger.debug("The keyguard dismissal was cancelled");
+        startLauncherAndFinish(getIntent());
+      }
+    });
+  }
+
+  private void startLauncherAndFinish(@NonNull Intent intent) {
     startLauncherActivity(intent);
     finish();
     overridePendingTransition(0, 0);

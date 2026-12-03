@@ -172,6 +172,11 @@ class NotificationUtility {
       callRecord.getUuid());
     PendingIntent piForegroundIntent = constructPendingIntentForTrampoline(
       context, callRecord, foregroundIntent);
+    // The category lets the trampoline tell the system launch from a user tap.
+    Intent fullScreenIntent = new Intent(foregroundIntent)
+      .addCategory(Constants.CATEGORY_FULL_SCREEN_INTENT);
+    PendingIntent piFullScreenIntent = constructPendingIntentForTrampoline(
+      context, callRecord, fullScreenIntent);
 
     // Carry the id so the service can still dismiss the notification after the call record is
     // evicted (for example, after process death); otherwise the accept/reject button lingers forever.
@@ -201,7 +206,7 @@ class NotificationUtility {
       .setCategory(Notification.CATEGORY_CALL)
       .setAutoCancel(true)
       .setContentIntent(piForegroundIntent)
-      .setFullScreenIntent(piForegroundIntent, true)
+      .setFullScreenIntent(piFullScreenIntent, true)
       .addPerson(incomingCaller)
       .setStyle(NotificationCompat.CallStyle.forIncomingCall(
         incomingCaller, piRejectIntent, piAcceptIntent))

@@ -14,6 +14,11 @@ class Constants {
   public static final String ACTION_RAISE_OUTGOING_CALL_NOTIFICATION = "ACTION_RAISE_OUTGOING_CALL_NOTIFICATION";
   public static final String ACTION_PUSH_APP_TO_FOREGROUND = "ACTION_PUSH_APP_TO_FOREGROUND";
   public static final String ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION = "ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION";
+  /**
+   * Marks the incoming call full-screen intent, so the full-screen intent is a separate
+   * PendingIntent from the content intent.
+   */
+  public static final String CATEGORY_FULL_SCREEN_INTENT = "com.twilio.voice.category.FULL_SCREEN_INTENT";
   public static final String MSG_KEY_UUID = "UUID";
   public static final String MSG_KEY_NOTIFICATION_ID = "NOTIFICATION_ID";
   public static final String JS_EVENT_KEY_CALL_INFO = "call";
