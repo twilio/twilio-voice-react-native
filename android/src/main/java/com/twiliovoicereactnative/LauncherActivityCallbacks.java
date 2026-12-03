@@ -27,19 +27,45 @@ class LauncherActivityCallbacks implements Application.ActivityLifecycleCallback
 
   @Override
   public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle savedInstanceState) {
-    // Resolved on each call, so a launcher switched at runtime is still matched.
-    final Class<?> launcher = VoiceApplicationProxy.getMainActivityClass();
-    // An exact match, so a subclass of the launcher activity is left alone.
-    if (null == launcher || activity.getClass() != launcher) {
+    if (windowFlags && isLauncher(activity)) {
+      VoiceActivityProxy.applyWindowFlags(activity);
+    }
+  }
+
+  /**
+   * Requests the permissions after `onCreate()` returns. A leftover `VoiceActivityProxy` requests
+   * the permissions in `onCreate()`, so the host rationale toasts win over the SDK toasts.
+   */
+  @Override
+  public void onActivityStarted(@NonNull Activity activity) {
+    if (permissionPrompt && isLauncher(activity)) {
+      requestPermissions(activity);
+    }
+  }
+
+  /**
+   * Applies both keys to a launcher activity that was created before this class was registered.
+   */
+  void apply(@NonNull Activity activity) {
+    if (!isLauncher(activity)) {
       return;
     }
     if (windowFlags) {
       VoiceActivityProxy.applyWindowFlags(activity);
     }
     if (permissionPrompt) {
-      VoiceActivityProxy.requestPermissionsOnce(
-        activity, permission -> displayRationale(activity, permission));
+      requestPermissions(activity);
     }
+  }
+
+  // An exact match, so a subclass of the launcher activity is left alone.
+  private static boolean isLauncher(@NonNull Activity activity) {
+    return activity.getClass() == VoiceApplicationProxy.getMainActivityClass();
+  }
+
+  private static void requestPermissions(@NonNull Activity activity) {
+    VoiceActivityProxy.requestPermissionsOnce(
+      activity, permission -> displayRationale(activity, permission));
   }
 
   private static void displayRationale(@NonNull Activity activity, @NonNull String permission) {
@@ -57,9 +83,6 @@ class LauncherActivityCallbacks implements Application.ActivityLifecycleCallback
     }
     Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
   }
-
-  @Override
-  public void onActivityStarted(@NonNull Activity activity) {}
 
   @Override
   public void onActivityResumed(@NonNull Activity activity) {}

@@ -2,6 +2,7 @@ package com.twiliovoicereactnative;
 
 import androidx.annotation.Nullable;
 
+import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.WritableMap;
 import com.twilio.voice.LogLevel;
@@ -50,10 +51,20 @@ class ModuleProxy {
     System.setProperty(Constants.SDK_VERSION, CommonConstants.ReactNativeVoiceSDKVer);
     Voice.setLogLevel(BuildConfig.DEBUG ? LogLevel.DEBUG : LogLevel.ERROR);
 
-    VoiceInitializer.ensureInitializedFromModule(reactApplicationContext);
+    VoiceInitializer.ensureInitializedFromModule(
+      reactApplicationContext,
+      () -> onInitialized(reactApplicationContext));
     VoiceApplicationProxy.getJSEventEmitter().setContext(reactApplicationContext);
 
-    final AudioSwitchManager audioSwitchManager = VoiceApplicationProxy
+    this.voice = new VoiceModuleProxy(reactApplicationContext);
+    this.call = new CallModuleProxy(reactApplicationContext);
+    this.callInvite = new CallInviteModuleProxy(reactApplicationContext);
+    this.preflightTest = new PreflightTestModuleProxy();
+  }
+
+  // Runs on the main thread after the SDK initializes.
+  private static void onInitialized(ReactApplicationContext reactApplicationContext) {
+    VoiceApplicationProxy
       .getAudioSwitchManager()
       .setListener((audioDevices, selectedDeviceUuid, selectedDevice) -> {
         WritableMap audioDeviceInfo = ReactNativeArgumentsSerializer.serializeAudioDeviceInfo(
@@ -71,9 +82,22 @@ class ModuleProxy {
         );
       });
 
-    this.voice = new VoiceModuleProxy(reactApplicationContext, audioSwitchManager);
-    this.call = new CallModuleProxy(reactApplicationContext);
-    this.callInvite = new CallInviteModuleProxy(reactApplicationContext);
-    this.preflightTest = new PreflightTestModuleProxy();
+    // Without InitializationProvider, the SDK can initialize after the launcher activity is
+    // created. React Native calls onHostResume() right away when the host is already resumed.
+    reactApplicationContext.addLifecycleEventListener(new LifecycleEventListener() {
+      @Override
+      public void onHostResume() {
+        reactApplicationContext.removeLifecycleEventListener(this);
+        VoiceApplicationProxy.applyLauncherSetup(reactApplicationContext.getCurrentActivity());
+      }
+
+      @Override
+      public void onHostPause() { }
+
+      @Override
+      public void onHostDestroy() {
+        reactApplicationContext.removeLifecycleEventListener(this);
+      }
+    });
   }
 }

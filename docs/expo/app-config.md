@@ -76,7 +76,7 @@ native projects, so anything you edit inside `android/` or `ios/` by hand is dis
 
 On Android, the SDK sets itself up, so the plugin only writes the two launcher keys. The keys keep
 the 1.8 behavior of the plugin. The launcher activity shows over the lock screen, and requests the
-microphone, Bluetooth and notification permissions when it is created. See the
+microphone, Bluetooth and notification permissions when the launcher activity starts. See the
 [Android getting-started guide](../getting-started-android-kotlin.md#without-voiceactivityproxy)
 for what each key does.
 
@@ -112,7 +112,7 @@ from JavaScript, but an incoming call on Android runs before your JavaScript bun
 | `apsEnvironment` | `development`, with a warning | The `aps-environment` entitlement. Set to `production` for release builds |
 | `microphoneUsageDescription` | `This app uses the microphone for voice calls.` | The `NSMicrophoneUsageDescription` string shown in the iOS permission prompt |
 | `launcherWindowFlags` | `true` | On Android, set to `false` to stop the launcher activity from showing over the lock screen |
-| `launcherPermissionPrompt` | `true` | On Android, set to `false` to stop the launcher activity from requesting permissions when it is created |
+| `launcherPermissionPrompt` | `true` | On Android, set to `false` to stop the launcher activity from requesting permissions when the launcher activity starts |
 
 `launcherWindowFlags` and `launcherPermissionPrompt` must each be `true` or `false`. Any other
 value, including `undefined` from an unset environment variable, fails the prebuild.

@@ -1,7 +1,7 @@
 package com.twiliovoicereactnative;
 
 import static com.twiliovoicereactnative.VoiceApplicationProxy.getCallRecordDatabase;
-import static com.twiliovoicereactnative.VoiceApplicationProxy.getVoiceServiceApi;
+import static com.twiliovoicereactnative.VoiceApplicationProxy.withVoiceServiceApi;
 
 import com.twiliovoicereactnative.CallRecordDatabase.CallRecord;
 
@@ -31,7 +31,7 @@ public class VoiceFirebaseMessagingService extends FirebaseMessagingService {
       final CallRecord callRecord = new CallRecord(UUID.randomUUID(), callInvite);
 
       getCallRecordDatabase().add(callRecord);
-      getVoiceServiceApi().incomingCall(callRecord);
+      withVoiceServiceApi(api -> api.incomingCall(callRecord));
     }
 
     @Override
@@ -44,7 +44,7 @@ public class VoiceFirebaseMessagingService extends FirebaseMessagingService {
 
       callRecord.setCancelledCallInvite(cancelledCallInvite);
       callRecord.setCallException(callException);
-      getVoiceServiceApi().cancelCall(callRecord);
+      withVoiceServiceApi(api -> api.cancelCall(callRecord));
     }
   }
 

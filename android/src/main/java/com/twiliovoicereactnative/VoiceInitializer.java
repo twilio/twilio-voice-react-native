@@ -2,7 +2,6 @@ package com.twiliovoicereactnative;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 
 import android.app.Application;
 import android.content.Context;
@@ -53,44 +52,23 @@ public class VoiceInitializer implements Initializer<VoiceApplicationProxy> {
   }
 
   /**
-   * React Native can construct `ModuleProxy` off the main thread, so this
-   * method posts the initialization to the main thread and waits. The wait
-   * happens outside the `AppInitializer` lock. A wait inside that lock would
-   * deadlock against a main-thread fallback that is blocked on the same lock.
+   * Creates the proxy right away, then runs the initialization and `onInitialized` on the main
+   * thread. React Native can construct `ModuleProxy` off the main thread. The caller does not wait
+   * for the main thread, because the main thread can be waiting for the caller thread. Work that
+   * `ModuleProxy` posts to the main thread later still runs after the initialization.
    */
-  static void ensureInitializedFromModule(@NonNull Context context) {
-    if (VoiceApplicationProxy.isReady() || isMainThread()) {
+  static void ensureInitializedFromModule(
+    @NonNull Context context,
+    @NonNull Runnable onInitialized) {
+    VoiceApplicationProxy.getOrCreate((Application) context.getApplicationContext());
+    final Runnable initialize = () -> {
       ensureInitialized(context, "ModuleProxy");
+      onInitialized.run();
+    };
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      initialize.run();
       return;
     }
-    logger.debug("ModuleProxy fallback waiting for the main thread");
-    runOnMainAndWait(() -> ensureInitialized(context, "ModuleProxy"));
-  }
-
-  private static boolean isMainThread() {
-    return Looper.myLooper() == Looper.getMainLooper();
-  }
-
-  private static void runOnMainAndWait(@NonNull Runnable runnable) {
-    final CountDownLatch latch = new CountDownLatch(1);
-    new Handler(Looper.getMainLooper()).post(() -> {
-      try {
-        runnable.run();
-      } finally {
-        latch.countDown();
-      }
-    });
-    boolean interrupted = false;
-    while (true) {
-      try {
-        latch.await();
-        break;
-      } catch (InterruptedException e) {
-        interrupted = true;
-      }
-    }
-    if (interrupted) {
-      Thread.currentThread().interrupt();
-    }
+    new Handler(Looper.getMainLooper()).post(initialize);
   }
 }

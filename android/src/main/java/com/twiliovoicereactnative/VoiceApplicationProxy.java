@@ -2,8 +2,11 @@ package com.twiliovoicereactnative;
 
 import static com.twiliovoicereactnative.CallRecordDatabase.CallRecord;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,6 +17,9 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.IBinder;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.facebook.react.ReactNativeHost;
 import com.facebook.react.ReactPackage;
@@ -29,13 +35,28 @@ public class VoiceApplicationProxy {
   private final PreflightTestRecordDatabase preflightTestRecordDatabase = new PreflightTestRecordDatabase();
   private AudioSwitchManager audioSwitchManager;
   private MediaPlayerManager mediaPlayerManager;
-  private JSEventEmitter jsEventEmitter;
+  // Created with the proxy, so a module built before onCreate() can set its context.
+  private final JSEventEmitter jsEventEmitter = new JSEventEmitter();
+  private LauncherActivityCallbacks launcherActivityCallbacks = null;
+  private static volatile boolean launcherResolved = false;
+  private static volatile Class<?> launcherClass = null;
   private VoiceService.VoiceServiceAPI voiceServiceApi = null;
+  // VoiceService calls made before the binding connects. Main thread only.
+  private final List<Consumer<VoiceService.VoiceServiceAPI>> pendingVoiceServiceCalls =
+    new ArrayList<>();
   private final ServiceConnection voiceServiceObserver = new ServiceConnection() {
     @Override
     public void onServiceConnected(ComponentName name, IBinder service) {
-      if (name.getClassName().equals(VoiceService.class.getName()))
-        voiceServiceApi = (VoiceService.VoiceServiceAPI)service;
+      if (!name.getClassName().equals(VoiceService.class.getName())) {
+        return;
+      }
+      voiceServiceApi = (VoiceService.VoiceServiceAPI)service;
+      final List<Consumer<VoiceService.VoiceServiceAPI>> calls =
+        new ArrayList<>(pendingVoiceServiceCalls);
+      pendingVoiceServiceCalls.clear();
+      for (Consumer<VoiceService.VoiceServiceAPI> call: calls) {
+        call.accept(voiceServiceApi);
+      }
     }
     @Override
     public void onServiceDisconnected(ComponentName name) {
@@ -99,8 +120,6 @@ public class VoiceApplicationProxy {
     // record the Expo SDK version before anything can emit an insights event
     recordExpoVersion();
     registerLauncherActivityCallbacks();
-    // construct JS event engine
-    jsEventEmitter = new JSEventEmitter();
     // construct notification channels
     NotificationUtility.createNotificationChannels(context);
     // launch and bind to voice call service
@@ -180,8 +199,19 @@ public class VoiceApplicationProxy {
     logger.debug(String.format("Launcher window flags %b, launcher permission prompt %b",
       windowFlags, permissionPrompt));
     if (windowFlags || permissionPrompt) {
-      context.registerActivityLifecycleCallbacks(
-        new LauncherActivityCallbacks(windowFlags, permissionPrompt));
+      launcherActivityCallbacks = new LauncherActivityCallbacks(windowFlags, permissionPrompt);
+      context.registerActivityLifecycleCallbacks(launcherActivityCallbacks);
+    }
+  }
+
+  /**
+   * Applies the launcher meta-data keys to a launcher activity that was created before
+   * {@link #onCreate()} registered {@link LauncherActivityCallbacks}. Main thread only.
+   */
+  static void applyLauncherSetup(@Nullable Activity activity) {
+    final LauncherActivityCallbacks callbacks = VoiceApplicationProxy.instance.launcherActivityCallbacks;
+    if ((null != callbacks) && (null != activity)) {
+      callbacks.apply(activity);
     }
   }
 
@@ -242,7 +272,19 @@ public class VoiceApplicationProxy {
     return VoiceApplicationProxy.instance.context;
   }
 
+  /**
+   * Resolves the launcher activity class once per process. An app that switches between
+   * activity-alias launchers at runtime keeps the same class when the aliases share a target.
+   */
   static Class<?> getMainActivityClass() {
+    if (!launcherResolved) {
+      launcherClass = resolveMainActivityClass();
+      launcherResolved = true;
+    }
+    return launcherClass;
+  }
+
+  private static Class<?> resolveMainActivityClass() {
     Context context = VoiceApplicationProxy.instance.context;
     PackageManager packageManager = context.getPackageManager();
     Intent launchIntent = packageManager.getLaunchIntentForPackage(context.getPackageName());
@@ -275,5 +317,19 @@ public class VoiceApplicationProxy {
       logger.error("Voice Service not bound!");
     }
     return VoiceApplicationProxy.instance.voiceServiceApi;
+  }
+
+  /**
+   * Runs the call now when VoiceService is bound. Otherwise the call waits until the binding
+   * connects. Main thread only.
+   */
+  static void withVoiceServiceApi(@NonNull Consumer<VoiceService.VoiceServiceAPI> call) {
+    final VoiceApplicationProxy proxy = VoiceApplicationProxy.instance;
+    if (null != proxy.voiceServiceApi) {
+      call.accept(proxy.voiceServiceApi);
+      return;
+    }
+    logger.debug("Voice Service not bound yet, queueing the call");
+    proxy.pendingVoiceServiceCalls.add(call);
   }
 }

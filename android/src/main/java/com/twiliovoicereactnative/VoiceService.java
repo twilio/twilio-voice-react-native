@@ -242,6 +242,7 @@ public class VoiceService extends Service {
   }
   private void acceptCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("acceptCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // verify that mic permissions have been granted and if not, throw a error
     if (ActivityCompat.checkSelfPermission(VoiceService.this,
@@ -304,6 +305,7 @@ public class VoiceService extends Service {
   }
   private void rejectCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("rejectCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // remove call record
     getCallRecordDatabase().remove(callRecord);
@@ -334,6 +336,7 @@ public class VoiceService extends Service {
   }
   private void cancelCall(final CallRecordDatabase.CallRecord callRecord) {
     logger.debug("CancelCall: " + callRecord.getUuid());
+    NotificationTrampolineActivity.cancelDeferredDeprioritize(callRecord.getUuid());
 
     // take down notification
     removeNotification(callRecord.getNotificationId());
