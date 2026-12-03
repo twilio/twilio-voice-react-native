@@ -19,6 +19,6 @@ Pod::Spec.new do |s|
 
   install_modules_dependencies(s)
 
-  s.dependency "TwilioVoice", "6.13.7"
+  s.dependency "TwilioVoice", "6.13.6"
   s.xcconfig  =  { 'VALID_ARCHS' => 'arm64 x86_64' }
 end

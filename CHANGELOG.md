@@ -147,14 +147,6 @@ rejections, for example with `try` and `catch` around each `await`.
   Applications that patch these files, such as with `patch-package`, must
   update the patches to the `.mm` file names.
 
-### Native SDK versions
-
-- Updated the native Twilio Voice SDK dependencies.
-
-  - Twilio Voice Android SDK upgraded from `6.10.3` to `6.10.6`.
-
-  - Twilio Voice iOS SDK upgraded from `6.13.6` to `6.13.7`.
-
 ### Deprecations
 
 - `RTCStats.IceCandidatePairStats.requestsReceieved`,
