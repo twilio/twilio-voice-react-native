@@ -10,7 +10,7 @@ import android.view.WindowManager;
  * A tap goes to {@link NotificationTrampolineActivity}, which SystemUI starts only after the
  * unlock.
  */
-public final class NotificationFullScreenTrampolineActivity extends NotificationTrampolineActivity {
+public final class NotificationFullScreenTrampolineActivity extends NotificationTrampoline {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     // The manifest showWhenLocked attribute covers API 27 and later.

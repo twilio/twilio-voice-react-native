@@ -120,8 +120,10 @@ rejections, for example with `try` and `catch` around each `await`.
   The SDK then sets itself up the first time the application uses it.
 - The incoming call notification, its body tap and its Accept action now open
   an activity inside the SDK. That activity handles the action and then starts
-  the launcher activity with the original intent. The launcher activity can
-  receive that intent with `FLAG_ACTIVITY_BROUGHT_TO_FRONT` added.
+  the launcher activity with a copy of the notification intent. The copy keeps
+  the action and the extras, but not the intent flags. The launcher activity
+  should check the action and the extras, not the intent flags. The launcher
+  activity can receive the copy with `FLAG_ACTIVITY_BROUGHT_TO_FRONT` added.
 - `VoiceActivityProxy.onNewIntent()` and `VoiceActivityProxy.onCreate()` no
   longer pass the activity intent to the SDK. Launch intents and deep-link
   intents to the launcher activity no longer start the SDK's `VoiceService`.
@@ -132,7 +134,10 @@ rejections, for example with `try` and `catch` around each `await`.
   instead. Clean the native projects when you prebuild after the upgrade, so
   the native projects are generated without the 1.8 edits. A project that
   keeps the 1.8 edits, such as one upgraded without a clean prebuild, still
-  builds and still works.
+  builds and still works. A leftover `VoiceActivityProxy` call still applies
+  the window flags and the permission prompt when `launcherWindowFlags` or
+  `launcherPermissionPrompt` is `false`. The prebuild now warns when
+  `MainActivity` or `MainApplication` still has the 1.8 edits.
 - The Expo config plugin no longer fails the prebuild when another config
   plugin overrides `onNewIntent`, `onDestroy` or `onTerminate`, or when
   `MainApplication` or `MainActivity` is a Java file. The plugin now fails the
