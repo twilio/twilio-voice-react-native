@@ -11,6 +11,11 @@ import { useIncomingCallManualTest } from '../test-suites/incoming-call-manual';
 import { useOutgoingCallTest } from '../test-suites/outgoing-call';
 import { useIceTest } from '../test-suites/ice-test';
 import { useIncomingIceTest } from '../test-suites/incoming-ice-test';
+import {
+  useIncomingSelfCallDefaultCallKitTest,
+  useIncomingSelfCallNativeTest,
+  useIncomingSelfCallTest,
+} from '../test-suites/incoming-self-call';
 import { usePreflightTest } from '../test-suites/preflight';
 import { useQualityWarningsTest } from '../test-suites/quality-warnings';
 import { useRegistrationTest } from '../test-suites/registration';
@@ -35,6 +40,9 @@ type TEST_SUITE_ID =
   | 'quality-warnings-test'
   | 'outgoing-call-test'
   | 'incoming-ice-test'
+  | 'incoming-self-call-test'
+  | 'incoming-self-call-default-callkit-test'
+  | 'incoming-self-call-native-test'
   | 'voice-api-test'
   | 'errors-test'
   | 'connect-options-test'
@@ -87,6 +95,12 @@ export const Application = () => {
     useIceTest(token, voice, logging, setTestStatus);
   const incomingIceTest =
     useIncomingIceTest(token, voice, logging, setTestStatus);
+  const incomingSelfCallTest =
+    useIncomingSelfCallTest(token, voice, logging, setTestStatus);
+  const incomingSelfCallDefaultCallKitTest =
+    useIncomingSelfCallDefaultCallKitTest(token, voice, logging, setTestStatus);
+  const incomingSelfCallNativeTest =
+    useIncomingSelfCallNativeTest(token, voice, logging, setTestStatus);
   const incomingCallManualTest =
     useIncomingCallManualTest(token, voice, logging, setTestStatus);
 
@@ -121,6 +135,10 @@ export const Application = () => {
       'outgoing-call-test': outgoingCallTest.perform,
       'ice-test': iceTest.perform,
       'incoming-ice-test': incomingIceTest.perform,
+      'incoming-self-call-test': incomingSelfCallTest.perform,
+      'incoming-self-call-default-callkit-test':
+        incomingSelfCallDefaultCallKitTest.perform,
+      'incoming-self-call-native-test': incomingSelfCallNativeTest.perform,
     };
 
     // `hasOwnProperty` rather than a plain lookup so that a suite id naming an
@@ -170,6 +188,9 @@ export const Application = () => {
     outgoingCallTest.perform,
     iceTest.perform,
     incomingIceTest.perform,
+    incomingSelfCallTest.perform,
+    incomingSelfCallDefaultCallKitTest.perform,
+    incomingSelfCallNativeTest.perform,
     incomingCallManualTest.perform,
     logging.log,
     setTestStatus,

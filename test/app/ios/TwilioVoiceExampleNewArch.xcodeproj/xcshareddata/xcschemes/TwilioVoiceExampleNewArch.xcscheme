@@ -32,9 +32,9 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "TwilioVoiceExampleNewArchTests.xctest"
-               BlueprintName = "TwilioVoiceExampleNewArchTests"
+               BlueprintIdentifier = "771200000000000000000008"
+               BuildableName = "TwilioVoiceExampleNewArchUITests.xctest"
+               BlueprintName = "TwilioVoiceExampleNewArchUITests"
                ReferencedContainer = "container:TwilioVoiceExampleNewArch.xcodeproj">
             </BuildableReference>
          </TestableReference>

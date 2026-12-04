@@ -1,3 +1,5 @@
+import { Platform, Settings } from 'react-native';
+
 // The token and ICE server modules are gitignored local secrets, so they will
 // not exist in CI. Metro resolves platform-specific files, so these requires
 // will find `e2e-tests-token.android.ts` on Android and
@@ -26,7 +28,27 @@ function readToken(tokenModule: unknown): string {
   return typeof token === 'string' ? token : '';
 }
 
+/**
+ * VBLOCKS-7712 spike. A UI test runner passes `-e2eToken <jwt>` as a launch
+ * argument. iOS puts launch arguments in the `NSUserDefaults` argument domain,
+ * and RN `Settings` reads `NSUserDefaults`, so the token reaches JS with no
+ * native code. A launch argument token wins over a bundled token.
+ */
+function getLaunchArgumentToken(): string {
+  if (Platform.OS !== 'ios') {
+    return '';
+  }
+  const token: unknown = Settings.get('e2eToken');
+  return typeof token === 'string' ? token : '';
+}
+
 export function getToken(): string {
+  const launchArgumentToken = getLaunchArgumentToken();
+  if (launchArgumentToken.length > 0) {
+    console.info('Using the e2eToken launch argument');
+    return launchArgumentToken;
+  }
+
   try {
     // @ts-ignore - the module is a gitignored local secret and may not exist
     return readToken(require('./e2e-tests-token'));

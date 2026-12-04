@@ -11,8 +11,21 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		5EEB7065716217410A0CAA98 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		771200000000000000000002 /* PushExperimentUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771200000000000000000001 /* PushExperimentUITests.swift */; };
+		77120000000000000000000F /* SelfCallTrigger.m in Sources */ = {isa = PBXBuildFile; fileRef = 77120000000000000000000E /* SelfCallTrigger.m */; };
+		771200000000000000000011 /* FakeIncomingCall.m in Sources */ = {isa = PBXBuildFile; fileRef = 771200000000000000000010 /* FakeIncomingCall.m */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		771200000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 13B07F861A680F5B00A75B9A;
+			remoteInfo = TwilioVoiceExampleNewArch;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		13B07F961A680F5B00A75B9A /* TwilioVoiceExampleNewArch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TwilioVoiceExampleNewArch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -24,6 +37,10 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-TwilioVoiceExampleNewArch.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-TwilioVoiceExampleNewArch.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EA8A91C2D972F3A00DBEEA2 /* TwilioVoiceExampleNewArch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = TwilioVoiceExampleNewArch.entitlements; path = TwilioVoiceExampleNewArch/TwilioVoiceExampleNewArch.entitlements; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = TwilioVoiceExampleNewArch/AppDelegate.swift; sourceTree = "<group>"; };
+		77120000000000000000000E /* SelfCallTrigger.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = SelfCallTrigger.m; path = TwilioVoiceExampleNewArch/SelfCallTrigger.m; sourceTree = "<group>"; };
+		771200000000000000000010 /* FakeIncomingCall.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = FakeIncomingCall.m; path = TwilioVoiceExampleNewArch/FakeIncomingCall.m; sourceTree = "<group>"; };
+		771200000000000000000001 /* PushExperimentUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushExperimentUITests.swift; sourceTree = "<group>"; };
+		771200000000000000000003 /* TwilioVoiceExampleNewArchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TwilioVoiceExampleNewArchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = TwilioVoiceExampleNewArch/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -37,6 +54,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		771200000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -46,6 +70,8 @@
 				6EA8A91C2D972F3A00DBEEA2 /* TwilioVoiceExampleNewArch.entitlements */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				77120000000000000000000E /* SelfCallTrigger.m */,
+				771200000000000000000010 /* FakeIncomingCall.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -62,6 +88,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		771200000000000000000004 /* TwilioVoiceExampleNewArchUITests */ = {
+			isa = PBXGroup;
+			children = (
+				771200000000000000000001 /* PushExperimentUITests.swift */,
+			);
+			path = TwilioVoiceExampleNewArchUITests;
+			sourceTree = "<group>";
+		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
 			isa = PBXGroup;
 			children = (
@@ -73,6 +107,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07FAE1A68108700A75B9A /* TwilioVoiceExampleNewArch */,
+				771200000000000000000004 /* TwilioVoiceExampleNewArchUITests */,
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
@@ -87,6 +122,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* TwilioVoiceExampleNewArch.app */,
+				771200000000000000000003 /* TwilioVoiceExampleNewArchUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -124,6 +160,24 @@
 			productReference = 13B07F961A680F5B00A75B9A /* TwilioVoiceExampleNewArch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		771200000000000000000008 /* TwilioVoiceExampleNewArchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 77120000000000000000000D /* Build configuration list for PBXNativeTarget "TwilioVoiceExampleNewArchUITests" */;
+			buildPhases = (
+				771200000000000000000005 /* Sources */,
+				771200000000000000000006 /* Frameworks */,
+				771200000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				77120000000000000000000A /* PBXTargetDependency */,
+			);
+			name = TwilioVoiceExampleNewArchUITests;
+			productName = TwilioVoiceExampleNewArchUITests;
+			productReference = 771200000000000000000003 /* TwilioVoiceExampleNewArchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -134,6 +188,9 @@
 				TargetAttributes = {
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1120;
+					};
+					771200000000000000000008 = {
+						TestTargetID = 13B07F861A680F5B00A75B9A;
 					};
 				};
 			};
@@ -151,6 +208,7 @@
 			projectRoot = "";
 			targets = (
 				13B07F861A680F5B00A75B9A /* TwilioVoiceExampleNewArch */,
+				771200000000000000000008 /* TwilioVoiceExampleNewArchUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -163,6 +221,13 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				5EEB7065716217410A0CAA98 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		771200000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,10 +314,28 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				77120000000000000000000F /* SelfCallTrigger.m in Sources */,
+				771200000000000000000011 /* FakeIncomingCall.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		771200000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				771200000000000000000002 /* PushExperimentUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		77120000000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 13B07F861A680F5B00A75B9A /* TwilioVoiceExampleNewArch */;
+			targetProxy = 771200000000000000000009 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -308,6 +391,47 @@
 				PRODUCT_NAME = TwilioVoiceExampleNewArch;
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		77120000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.twilio.TwilioVoiceReactNativeUIAutomation;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = TwilioVoiceExampleNewArch;
+			};
+			name = Debug;
+		};
+		77120000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.twilio.TwilioVoiceReactNativeUIAutomation;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = TwilioVoiceExampleNewArch;
 			};
 			name = Release;
 		};
@@ -473,6 +597,15 @@
 			buildConfigurations = (
 				13B07F941A680F5B00A75B9A /* Debug */,
 				13B07F951A680F5B00A75B9A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		77120000000000000000000D /* Build configuration list for PBXNativeTarget "TwilioVoiceExampleNewArchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				77120000000000000000000B /* Debug */,
+				77120000000000000000000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

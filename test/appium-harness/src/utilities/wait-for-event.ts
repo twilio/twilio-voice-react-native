@@ -13,8 +13,23 @@ import type { Call, Voice } from '@twilio/voice-react-native-sdk';
 /**
  * Races a call event against a timeout. Resolves `true` if the event landed
  * first, `false` on timeout. Always unbinds its listener.
+ *
+ * Rejects at once when there is no call. A step that runs after an earlier
+ * step failed can pass a missing call. Without the check, the armed timeout
+ * later calls `off` on `undefined`, which is a fatal JS error.
  */
 export const waitForCallEvent = (
+  call: Call | undefined,
+  eventName: Call.Event,
+  timeoutMs: number,
+): Promise<boolean> => {
+  if (!call) {
+    return Promise.reject(new Error(`no call to wait on for ${eventName}`));
+  }
+  return raceCallEvent(call, eventName, timeoutMs);
+};
+
+const raceCallEvent = (
   call: Call,
   eventName: Call.Event,
   timeoutMs: number,
