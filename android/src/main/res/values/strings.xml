@@ -22,4 +22,7 @@
   <string name="outgoing_call_caller_name_text">${to}</string>
   <string name="answered_call_caller_name_text">${from}</string>
   <string name="method_invocation_invalid">Method invocation invalid</string>
+  <string name="twiliovoicereactnative_rationale_microphone">Microphone permissions needed. Please allow in your application settings.</string>
+  <string name="twiliovoicereactnative_rationale_bluetooth">Bluetooth permissions needed. Please allow in your application settings.</string>
+  <string name="twiliovoicereactnative_rationale_notifications">Notification permissions needed. Please allow in your application settings.</string>
 </resources>

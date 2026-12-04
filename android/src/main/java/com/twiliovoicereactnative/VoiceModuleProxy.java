@@ -29,14 +29,8 @@ class VoiceModuleProxy {
 
   private final ReactApplicationContext reactApplicationContext;
 
-  private final AudioSwitchManager audioSwitchManager;
-
-  public VoiceModuleProxy(
-    ReactApplicationContext reactApplicationContext,
-    AudioSwitchManager audioSwitchManager
-  ) {
+  public VoiceModuleProxy(ReactApplicationContext reactApplicationContext) {
     this.reactApplicationContext = reactApplicationContext;
-    this.audioSwitchManager = audioSwitchManager;
   }
 
   public void connect(
@@ -67,65 +61,73 @@ class VoiceModuleProxy {
       }
 
       ConnectOptions connectOptions = builder.build();
-      try {
-        final Call call = VoiceApplicationProxy.getVoiceServiceApi().connect(
-          connectOptions,
-          new CallListenerProxy(
+      // A lazy initialization can still be waiting for the VoiceService binding.
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> {
+        try {
+          final Call call = voiceServiceApi.connect(
+            connectOptions,
+            new CallListenerProxy(uuid, voiceServiceApi.getServiceContext())
+          );
+
+          CallRecordDatabase.CallRecord callRecord = new CallRecordDatabase.CallRecord(
             uuid,
-            VoiceApplicationProxy.getVoiceServiceApi().getServiceContext()
-          )
-        );
+            call,
+            callRecipient,
+            twimlParams,
+            CallRecordDatabase.CallRecord.Direction.OUTGOING,
+            notificationDisplayName
+          );
 
-        CallRecordDatabase.CallRecord callRecord = new CallRecordDatabase.CallRecord(
-          uuid,
-          call,
-          callRecipient,
-          twimlParams,
-          CallRecordDatabase.CallRecord.Direction.OUTGOING,
-          notificationDisplayName
-        );
+          VoiceApplicationProxy.getCallRecordDatabase().add(callRecord);
 
-        VoiceApplicationProxy.getCallRecordDatabase().add(callRecord);
-
-        // notify JS layer
-        final WritableMap jsCall = ReactNativeArgumentsSerializer.serializeCall(callRecord);
-        promise.resolve(jsCall);
-      } catch (SecurityException e) {
-        promise.rejectWithCode(31401, e.getMessage());
-      }
+          // notify JS layer
+          final WritableMap jsCall = ReactNativeArgumentsSerializer.serializeCall(callRecord);
+          promise.resolve(jsCall);
+        } catch (SecurityException e) {
+          promise.rejectWithCode(31401, e.getMessage());
+        }
+      });
     });
   }
 
   public void getAudioDevices(ModuleProxy.UniversalPromise promise) {
     logger.debug(".getAudioDevices()");
 
-    Map<String, AudioDevice> audioDevices = this.audioSwitchManager.getAudioDevices();
-    String selectedAudioDeviceUuid = this.audioSwitchManager.getSelectedAudioDeviceUuid();
-    AudioDevice selectedAudioDevice = this.audioSwitchManager.getSelectedAudioDevice();
+    // Posted, so the call runs after a ModuleProxy initialization that is still pending.
+    mainHandler.post(() -> {
+      final AudioSwitchManager audioSwitchManager = VoiceApplicationProxy.getAudioSwitchManager();
+      Map<String, AudioDevice> audioDevices = audioSwitchManager.getAudioDevices();
+      String selectedAudioDeviceUuid = audioSwitchManager.getSelectedAudioDeviceUuid();
+      AudioDevice selectedAudioDevice = audioSwitchManager.getSelectedAudioDevice();
 
-    WritableMap audioDeviceInfo = ReactNativeArgumentsSerializer.serializeAudioDeviceInfo(
-      audioDevices,
-      selectedAudioDeviceUuid,
-      selectedAudioDevice
-    );
+      WritableMap audioDeviceInfo = ReactNativeArgumentsSerializer.serializeAudioDeviceInfo(
+        audioDevices,
+        selectedAudioDeviceUuid,
+        selectedAudioDevice
+      );
 
-    promise.resolve(audioDeviceInfo);
+      promise.resolve(audioDeviceInfo);
+    });
   }
 
   public void selectAudioDevice(String uuid, ModuleProxy.UniversalPromise promise) {
     logger.debug(".selectAudioDevice()");
 
-    AudioDevice audioDevice = this.audioSwitchManager.getAudioDevices().get(uuid);
-    if (audioDevice == null) {
-      final String warningMsg = this.reactApplicationContext
-        .getString(R.string.missing_audiodevice_uuid, uuid);
-      promise.rejectWithName(CommonConstants.ErrorCodeInvalidStateError, warningMsg);
-      return;
-    }
+    // Posted, so the call runs after a ModuleProxy initialization that is still pending.
+    mainHandler.post(() -> {
+      final AudioSwitchManager audioSwitchManager = VoiceApplicationProxy.getAudioSwitchManager();
+      AudioDevice audioDevice = audioSwitchManager.getAudioDevices().get(uuid);
+      if (audioDevice == null) {
+        final String warningMsg = this.reactApplicationContext
+          .getString(R.string.missing_audiodevice_uuid, uuid);
+        promise.rejectWithName(CommonConstants.ErrorCodeInvalidStateError, warningMsg);
+        return;
+      }
 
-    this.audioSwitchManager.getAudioSwitch().selectDevice(audioDevice);
+      audioSwitchManager.getAudioSwitch().selectDevice(audioDevice);
 
-    promise.resolve(null);
+      promise.resolve(null);
+    });
   }
 
 

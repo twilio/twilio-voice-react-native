@@ -48,8 +48,8 @@ is built. The prerequisites above apply either way.
 
 | Your app | What to do |
 | --- | --- |
-| Expo | Add the config plugin. See [Expo setup](./docs/expo/app-config.md). The plugin applies the native wiring during `expo prebuild` |
-| Framework-less (bare) React Native | Wire the native files once by hand. See the Getting Started guides below |
+| Expo | Add the config plugin. See [Expo setup](./docs/expo/app-config.md). The plugin applies the native settings during `expo prebuild` |
+| Framework-less (bare) React Native | Follow the Getting Started guides below. On Android, the SDK sets itself up, so the `MainApplication` and `MainActivity` wiring is optional |
 
 Expo apps require a [development build](https://docs.expo.dev/develop/development-builds/introduction/);
 Expo Go is not supported, because this library contains native code that Expo Go does not include.
@@ -84,8 +84,7 @@ Verified for 1.8.0:
 >
 > **Using Expo?** The [Prerequisites](#prerequisites) above apply to you too. The config plugin
 > handles the rest during `expo prebuild`, so skip the Xcode capabilities, the Google Services
-> Gradle changes and the `MainActivity`/`MainApplication` wiring. See
-> [Expo setup](./docs/expo/app-config.md).
+> Gradle changes and the Android manifest keys. See [Expo setup](./docs/expo/app-config.md).
 
 #### iOS
 Learn how to get started for the [iOS platform](/docs/getting-started-ios.md).

@@ -34,8 +34,75 @@ And in your `android/app/build.gradle`:
 apply plugin: "com.google.gms.google-services"
 ```
 
-### Native Code (Java)
-The native Android layer of the SDK exposes several helper classes that will need to be invoked in your existing native Android code.
+### Native Code
+Starting with 1.9.0, the SDK sets itself up when the application process
+starts. An application does not need to add `VoiceApplicationProxy` or
+`VoiceActivityProxy`. An application upgraded from 1.8 can keep that wiring or
+remove it. The 1.8 wiring still compiles and still works.
+
+#### Without `VoiceActivityProxy`
+`VoiceActivityProxy` also sets up the launcher activity in two ways. It lets
+the launcher activity show over the lock screen, and it requests the
+permissions that calls need. An application without `VoiceActivityProxy` gets
+neither by default. Starting with 1.9.0, such an application can turn each one
+on with a new meta-data key inside `<application>` in
+`android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<application>
+    <!-- Excluded for brevity -->
+    ...
+
+    <meta-data
+        android:name="com.twilio.voice.launcher_window_flags"
+        android:value="true" />
+    <meta-data
+        android:name="com.twilio.voice.launcher_permission_prompt"
+        android:value="true" />
+</application>
+```
+
+| Key | Default | Effect when `true` |
+| --- | --- | --- |
+| `com.twilio.voice.launcher_window_flags` | `false` | The launcher activity shows over the lock screen, turns the screen on and keeps the screen on, as `VoiceActivityProxy` does |
+| `com.twilio.voice.launcher_permission_prompt` | `false` | The launcher activity requests the missing permissions when the launcher activity starts. The launcher activity also shows a rationale toast for each permission that the user denied before |
+
+Both keys apply to the activity that the launcher starts, including the target
+of an `activity-alias`. A splash activity that starts another activity and
+calls `finish()` in `onCreate()` gets the window flags, and the activity it
+starts does not. The splash activity finishes before `onStart()`, so the SDK
+requests no permissions. Such an application must request the permissions
+itself. A key value other than `true` or `false` is ignored,
+and the SDK logs a warning.
+
+Without `com.twilio.voice.launcher_permission_prompt`, the application must
+request these permissions itself, for example with `PermissionsAndroid`:
+
+- `RECORD_AUDIO`.
+- `BLUETOOTH_CONNECT`, on Android 12 and later.
+- `POST_NOTIFICATIONS`, on Android 13 and later.
+
+The rationale toast text comes from the
+`twiliovoicereactnative_rationale_microphone`,
+`twiliovoicereactnative_rationale_bluetooth` and
+`twiliovoicereactnative_rationale_notifications` string resources. Override
+these string resources in your application to translate the text.
+
+#### Keeping the 1.8 wiring
+An application that keeps `VoiceActivityProxy` does not need the keys above,
+because `VoiceActivityProxy.onCreate()` still applies the window flags and
+requests the permissions. When the application keeps `VoiceActivityProxy` and
+also sets `com.twilio.voice.launcher_permission_prompt`, the user still sees
+one permission request with the `VoiceActivityProxy` rationale toasts.
+
+The SDK now handles the incoming call notification actions itself.
+`VoiceActivityProxy.onNewIntent()` no longer does anything. The
+`VoiceApplicationProxy.onCreate()` call does nothing unless the application
+removed the `androidx.startup.InitializationProvider` entry from its manifest.
+In that case, the `VoiceApplicationProxy.onCreate()` call is what sets up the
+SDK, so keep the call.
+
+The rest of this section shows the 1.8 wiring in Java.
 
 > React Native 0.73 made Kotlin the default for `MainActivity`/`MainApplication`,
 > and the SDK's own test application in
@@ -47,7 +114,7 @@ The native Android layer of the SDK exposes several helper classes that will nee
 
 The following sections detail the Java changes you will need to make in your application.
 
-#### `MainActivity`
+##### `MainActivity`
 Within your `MainActivity.java` file, you will need to instantiate a `VoiceActivityProxy` and "hook" its methods into your application's `MainActivity`.
 
 Here is an example of how to instantiate the `VoiceActivityProxy` class:
@@ -106,7 +173,7 @@ You will need to hook the following Android lifecycle methods:
 guidance to also hook `onStart` and `onStop` is stale and no such methods exist
 on the proxy.
 
-#### `MainApplication`
+##### `MainApplication`
 You will need to instantiate a `VoiceApplicationProxy` which will need to be "hooked" into the Android application lifecycle methods:
 
 ```java
@@ -151,7 +218,7 @@ your generated `MainApplication` uses, the two calls above are what the SDK
 requires; leave the rest of `MainApplication` as your template generated it.
 
 ## Wrapping Up
-Once the above native code has been implemented in your application, the Twilio Voice React Native SDK is ready for usage on Android platforms.
+Once the steps above are done, the Twilio Voice React Native SDK is ready for usage on Android platforms.
 
 ### Access Tokens
 An Access Token is required to make outgoing calls or receive incoming calls. Please check out this [page](https://www.twilio.com/docs/iam/access-tokens#create-an-access-token-for-voice) for more details on creating Access Tokens.

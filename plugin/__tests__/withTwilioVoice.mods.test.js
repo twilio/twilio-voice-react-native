@@ -1,9 +1,5 @@
 /**
- * Covers the Gradle and iOS mods, the plugin options, and the error paths.
- *
- * `withTwilioVoice.test.js` covers the Kotlin mods and the collision behaviour.
- * This file covers everything else the plugin does, so that the whole published
- * plugin is exercised rather than only its most interesting half.
+ * Covers the Android manifest mods, the iOS mods and the plugin options.
  */
 
 const withTwilioVoice = require('../withTwilioVoice');
@@ -19,6 +15,23 @@ const runMod = async (config, platform, name, modResults) => {
   const out = await mod({ ...config, modResults, modRequest: {} });
   return out.modResults;
 };
+
+const emptyManifest = () => ({
+  manifest: {
+    application: [{ $: { 'android:name': '.MainApplication' } }],
+  },
+});
+
+const metaDataByName = (manifest) =>
+  Object.fromEntries(
+    (manifest.manifest.application[0]['meta-data'] || []).map(({ $ }) => [
+      $['android:name'],
+      $['android:value'],
+    ])
+  );
+
+const WINDOW_FLAGS = 'com.twilio.voice.launcher_window_flags';
+const PERMISSION_PROMPT = 'com.twilio.voice.launcher_permission_prompt';
 
 /**
  * The Gradle mods were removed after a real Expo 52 prebuild showed that Expo's
@@ -155,36 +168,23 @@ describe('Expo SDK version recorded at build time', () => {
    * instead.
    */
   it('adds the Android manifest meta-data', async () => {
-    const manifest = {
-      manifest: {
-        application: [{ $: { 'android:name': '.MainApplication' } }],
-      },
-    };
     const out = await runMod(
       baseConfig(undefined, { sdkVersion: '52.0.0' }),
       'android',
       'manifest',
-      manifest
+      emptyManifest()
     );
-    const metaData = out.manifest.application[0]['meta-data'];
-    expect(metaData).toStrictEqual([
-      {
-        $: {
-          'android:name': 'com.twilio.voice.expo_version',
-          'android:value': '52.0.0',
-        },
-      },
-    ]);
+    expect(metaDataByName(out)['com.twilio.voice.expo_version']).toBe('52.0.0');
   });
 
-  it('adds nothing to the manifest when the sdk version is unknown', async () => {
-    const manifest = {
-      manifest: {
-        application: [{ $: { 'android:name': '.MainApplication' } }],
-      },
-    };
-    const out = await runMod(baseConfig(), 'android', 'manifest', manifest);
-    expect(out.manifest.application[0]['meta-data']).toBeUndefined();
+  it('adds no version to the manifest when the sdk version is unknown', async () => {
+    const out = await runMod(
+      baseConfig(),
+      'android',
+      'manifest',
+      emptyManifest()
+    );
+    expect('com.twilio.voice.expo_version' in metaDataByName(out)).toBe(false);
   });
 
   it('adds the iOS Info.plist key', async () => {
@@ -223,160 +223,127 @@ describe('Expo SDK version recorded at build time', () => {
   });
 });
 
-describe('MainApplication error paths', () => {
-  const run = (contents, language = 'kt') =>
-    runMod(baseConfig(), 'android', 'mainApplication', { language, contents });
+describe('launcher activity meta-data', () => {
+  const launcherManifest = (props) =>
+    runMod(baseConfig(props), 'android', 'manifest', emptyManifest());
 
-  it('rejects a non-Kotlin MainApplication', async () => {
-    await expect(run('class MainApplication {}', 'java')).rejects.toThrow(
-      /must be Kotlin/
+  it('writes both keys as true by default', async () => {
+    const out = await launcherManifest();
+    expect(out.manifest.application[0]['meta-data']).toStrictEqual([
+      { $: { 'android:name': WINDOW_FLAGS, 'android:value': 'true' } },
+      { $: { 'android:name': PERMISSION_PROMPT, 'android:value': 'true' } },
+    ]);
+  });
+
+  it('writes true for an option set to true', async () => {
+    const out = await launcherManifest({
+      launcherWindowFlags: true,
+      launcherPermissionPrompt: true,
+    });
+    expect(metaDataByName(out)).toStrictEqual({
+      [WINDOW_FLAGS]: 'true',
+      [PERMISSION_PROMPT]: 'true',
+    });
+  });
+
+  it('writes false for launcherWindowFlags only', async () => {
+    const out = await launcherManifest({ launcherWindowFlags: false });
+    expect(metaDataByName(out)).toStrictEqual({
+      [WINDOW_FLAGS]: 'false',
+      [PERMISSION_PROMPT]: 'true',
+    });
+  });
+
+  it('writes false for launcherPermissionPrompt only', async () => {
+    const out = await launcherManifest({ launcherPermissionPrompt: false });
+    expect(metaDataByName(out)).toStrictEqual({
+      [WINDOW_FLAGS]: 'true',
+      [PERMISSION_PROMPT]: 'false',
+    });
+  });
+
+  /**
+   * The throw happens when the plugin runs, before any mod, so an iOS-only
+   * prebuild also fails.
+   */
+  it.each([
+    ['launcherWindowFlags', undefined, 'undefined'],
+    ['launcherWindowFlags', null, 'null'],
+    ['launcherWindowFlags', 'false', "'false'"],
+    ['launcherPermissionPrompt', 'true', "'true'"],
+    ['launcherPermissionPrompt', 0, '0'],
+  ])('throws for %s set to %p', (option, value, shown) => {
+    expect(() => baseConfig({ [option]: value })).toThrow(
+      `the "${option}" plugin option must be true or false, but it is ${shown}.`
     );
-  });
-
-  it('throws when the MainApplication class cannot be found', async () => {
-    await expect(
-      run('import android.app.Application\n\nclass NotIt : Application() {}')
-    ).rejects.toThrow(/could not find class MainApplication/);
-  });
-
-  it('throws when onCreate cannot be found', async () => {
-    await expect(
-      run(
-        'import android.app.Application\n\nclass MainApplication : Application() {\n}'
-      )
-    ).rejects.toThrow(/could not find MainApplication.onCreate/);
-  });
-
-  it('throws when the file has no import block to extend', async () => {
-    await expect(
-      run(
-        'class MainApplication : Application() {\n  override fun onCreate() {\n    super.onCreate()\n  }\n}'
-      )
-    ).rejects.toThrow(/no import block/);
   });
 });
 
-describe('MainActivity error paths', () => {
-  const run = (contents, language = 'kt') =>
-    runMod(baseConfig(), 'android', 'mainActivity', { language, contents });
+/**
+ * A prebuild that does not clean keeps the proxy calls of an earlier plugin
+ * version. A leftover `VoiceActivityProxy` overrides a `false` launcher
+ * option, so the prebuild output names the file and the fix.
+ */
+describe('leftover proxy wiring', () => {
+  const { WarningAggregator } = require('expo/config-plugins');
+  let addWarningAndroid;
 
-  it('throws when the MainActivity class cannot be found', async () => {
-    await expect(
-      run('import android.os.Bundle\n\nclass NotIt : ReactActivity() {}')
-    ).rejects.toThrow(/could not find class MainActivity/);
+  beforeEach(() => {
+    addWarningAndroid = jest
+      .spyOn(WarningAggregator, 'addWarningAndroid')
+      .mockImplementation(() => {});
   });
 
-  it('throws when onCreate(Bundle?) cannot be found', async () => {
-    await expect(
-      run(
-        'import android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n}'
-      )
-    ).rejects.toThrow(/could not find MainActivity.onCreate/);
+  afterEach(() => {
+    addWarningAndroid.mockRestore();
   });
-});
 
-describe('remaining conflict and defensive paths', () => {
-  const runActivity = (contents) =>
-    runMod(baseConfig(), 'android', 'mainActivity', {
-      language: 'kt',
-      contents,
-    });
-  const runApplication = (contents) =>
-    runMod(baseConfig(), 'android', 'mainApplication', {
-      language: 'kt',
-      contents,
-    });
+  const source = (contents) => ({ path: 'x.kt', language: 'kt', contents });
 
-  it('throws when another plugin already declares onDestroy', async () => {
-    const src = `import android.os.Bundle
-
-class MainActivity : ReactActivity() {
-  override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(null)
-  }
-
-  override fun onDestroy() {
-    super.onDestroy()
-  }
-}
-`;
-    let error;
-    try {
-      await runActivity(src);
-    } catch (e) {
-      error = e;
-    }
-    expect(error).toBeDefined();
-    const flat = error.message.replace(/\s+/g, ' ');
-    expect(flat).toContain(
-      'cannot add "override fun onDestroy" to MainActivity'
+  it('warns when MainActivity still uses VoiceActivityProxy', async () => {
+    const contents = [
+      'import com.twiliovoicereactnative.VoiceActivityProxy',
+      'class MainActivity : ReactActivity() {',
+      '  private val voiceActivityProxy = VoiceActivityProxy(this) { }',
+      '}',
+    ].join('\n');
+    const out = await runMod(
+      baseConfig({ launcherWindowFlags: false }),
+      'android',
+      'mainActivity',
+      source(contents)
     );
-    // onDestroy takes no argument, unlike onNewIntent.
-    expect(flat).toContain('voiceActivityProxy.onDestroy()');
+    expect(out.contents).toBe(contents);
+    expect(addWarningAndroid).toHaveBeenCalledTimes(1);
+    const [property, text] = addWarningAndroid.mock.calls[0];
+    expect(property).toBe('twilio-voice-react-native');
+    expect(text).toContain('MainActivity still uses VoiceActivityProxy');
+    expect(text).toContain('Clean the native projects when you prebuild');
   });
 
-  it('throws when another plugin already declares onTerminate', async () => {
-    const src = `import android.app.Application
-
-class MainApplication : Application(), ReactApplication {
-  override fun onCreate() {
-    super.onCreate()
-  }
-
-  override fun onTerminate() {
-    super.onTerminate()
-  }
-}
-`;
-    let error;
-    try {
-      await runApplication(src);
-    } catch (e) {
-      error = e;
-    }
-    expect(error).toBeDefined();
-    const flat = error.message.replace(/\s+/g, ' ');
-    expect(flat).toContain(
-      'cannot add "override fun onTerminate" to MainApplication'
+  it('warns when MainApplication still uses VoiceApplicationProxy', async () => {
+    const contents =
+      'class MainApplication : Application() {\n' +
+      '  private val voiceApplicationProxy = VoiceApplicationProxy(this)\n' +
+      '}';
+    const out = await runMod(
+      baseConfig(),
+      'android',
+      'mainApplication',
+      source(contents)
     );
-    expect(flat).toContain('voiceApplicationProxy.onTerminate()');
+    expect(out.contents).toBe(contents);
+    expect(addWarningAndroid).toHaveBeenCalledTimes(1);
+    expect(addWarningAndroid.mock.calls[0][1]).toContain(
+      'MainApplication still uses VoiceApplicationProxy'
+    );
   });
 
-  it('throws when onCreate does not call super.onCreate', async () => {
-    /**
-     * The anchor is required. Inserting at the top of the method instead runs
-     * the proxy before the superclass has initialised: on MainActivity that
-     * means requestPermissions() against an activity whose super.onCreate has
-     * not run. A prebuild failure naming the method is visible; a half
-     * initialised activity at runtime is not.
-     */
-    const src = `import android.app.Application
-
-class MainApplication : Application(), ReactApplication {
-  override fun onCreate() {
-    doSomethingElse()
-  }
-}
-`;
-    let error;
-    try {
-      await runApplication(src);
-    } catch (e) {
-      error = e;
-    }
-    expect(error).toBeDefined();
-    const flat = error.message.replace(/\s+/g, ' ');
-    expect(flat).toContain(
-      'cannot hook MainApplication.onCreate() because it does not call super.onCreate()'
-    );
-    expect(flat).toContain('docs/expo/app-config.md');
-  });
-
-  it('throws when a matched class declaration has no body', async () => {
-    const src =
-      'import android.app.Application\n\nclass MainApplication : Application()';
-    await expect(runApplication(src)).rejects.toThrow(
-      /could not find class MainApplication/
-    );
+  it.each([
+    ['mainActivity', 'class MainActivity : ReactActivity() {}'],
+    ['mainApplication', 'class MainApplication : Application() {}'],
+  ])('does not warn for a clean %s', async (mod, contents) => {
+    await runMod(baseConfig(), 'android', mod, source(contents));
+    expect(addWarningAndroid).not.toHaveBeenCalled();
   });
 });

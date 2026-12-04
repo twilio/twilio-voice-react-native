@@ -12,7 +12,7 @@
  *   node test/scripts/expo-matrix.mjs <sdkVersion> <tarball> <workDir> [--build]
  *
  * Without --build it stops after prebuild, which is the fast signal for whether
- * the plugin's Kotlin mods applied. With --build it also runs assembleDebug.
+ * the plugin's manifest mods applied. With --build it also runs assembleDebug.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -142,57 +142,69 @@ function configure() {
   writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
 }
 
+const KOTLIN_FILES = ['MainApplication.kt', 'MainActivity.kt'];
+const LAUNCHER_KEYS = [
+  'com.twilio.voice.launcher_window_flags',
+  'com.twilio.voice.launcher_permission_prompt',
+];
+
 function assertPluginApplied() {
   step('assert plugin output');
-  const base = join(appDir, 'android/app/src/main/java', ...APP_PACKAGE.split('.'));
-  const checks = [
-    ['MainApplication.kt', 'import com.twiliovoicereactnative.VoiceApplicationProxy'],
-    ['MainApplication.kt', 'private val voiceApplicationProxy'],
-    ['MainApplication.kt', 'voiceApplicationProxy.onCreate()'],
-    ['MainApplication.kt', 'override fun onTerminate()'],
-    ['MainActivity.kt', 'import com.twiliovoicereactnative.VoiceActivityProxy'],
-    ['MainActivity.kt', 'private val voiceActivityProxy'],
-    ['MainActivity.kt', 'voiceActivityProxy.onCreate(savedInstanceState)'],
-    ['MainActivity.kt', 'override fun onDestroy()'],
-    ['MainActivity.kt', 'override fun onNewIntent(intent: Intent)'],
-  ];
   const failures = [];
-  for (const [file, needle] of checks) {
+
+  // The library initializes itself, so the plugin leaves the template Kotlin alone.
+  const base = join(appDir, 'android/app/src/main/java', ...APP_PACKAGE.split('.'));
+  for (const file of KOTLIN_FILES) {
     const path = join(base, file);
     if (!existsSync(path)) {
       failures.push(`${file} missing`);
-      continue;
-    }
-    if (!readFileSync(path, 'utf8').includes(needle)) {
-      failures.push(`${file} lacks: ${needle}`);
+    } else if (readFileSync(path, 'utf8').includes('com.twiliovoicereactnative')) {
+      failures.push(`${file} references com.twiliovoicereactnative`);
     }
   }
 
-  /**
-   * The Expo SDK version the plugin bakes into the manifest. The native layer
-   * reads it before any JavaScript runs, which is the only way an incoming call
-   * that launches the process cold can report the version, so a prebuild that
-   * silently stopped emitting it would go unnoticed until the insights data came
-   * back wrong.
-   */
-  const manifest = join(appDir, 'android/app/src/main/AndroidManifest.xml');
-  if (!existsSync(manifest)) {
+  const manifestPath = join(appDir, 'android/app/src/main/AndroidManifest.xml');
+  if (!existsSync(manifestPath)) {
     failures.push('AndroidManifest.xml missing');
   } else {
-    const meta = readFileSync(manifest, 'utf8').match(
-      /android:name="com\.twilio\.voice\.expo_version"\s+android:value="([^"]*)"/
-    );
-    if (!meta) {
+    const manifest = readFileSync(manifestPath, 'utf8');
+    const metaDataValue = (name) =>
+      manifest.match(
+        new RegExp(`android:name="${name.replace(/\./g, '\\.')}"\\s+android:value="([^"]*)"`)
+      )?.[1];
+
+    /**
+     * The Expo SDK version the plugin bakes into the manifest. The native layer
+     * reads it before any JavaScript runs, which is the only way an incoming call
+     * that launches the process cold can report the version, so a prebuild that
+     * silently stopped emitting it would go unnoticed until the insights data came
+     * back wrong.
+     */
+    const expoVersion = metaDataValue('com.twilio.voice.expo_version');
+    if (expoVersion === undefined) {
       failures.push('AndroidManifest.xml lacks com.twilio.voice.expo_version');
-    } else if (!/^\d+\.\d+\.\d+$/.test(meta[1])) {
-      failures.push(`com.twilio.voice.expo_version unresolved: "${meta[1]}"`);
+    } else if (!/^\d+\.\d+\.\d+$/.test(expoVersion)) {
+      failures.push(`com.twilio.voice.expo_version unresolved: "${expoVersion}"`);
+    }
+
+    // The matrix app sets no plugin option, so both keys keep the 1.8 behavior on.
+    for (const name of LAUNCHER_KEYS) {
+      const value = metaDataValue(name);
+      if (value !== 'true') {
+        failures.push(
+          value === undefined
+            ? `AndroidManifest.xml lacks ${name}`
+            : `${name} is "${value}", expected "true"`
+        );
+      }
     }
   }
 
   if (failures.length) {
     throw new Error(`plugin output incomplete:\n  - ${failures.join('\n  - ')}`);
   }
-  process.stderr.write(`  all ${checks.length + 1} assertions passed\n`);
+  const assertions = KOTLIN_FILES.length + 1 + LAUNCHER_KEYS.length;
+  process.stderr.write(`  all ${assertions} assertions passed\n`);
 }
 
 function main() {
