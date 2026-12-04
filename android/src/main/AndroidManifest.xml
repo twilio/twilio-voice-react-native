@@ -33,6 +33,15 @@
       android:theme="@android:style/Theme.Translucent.NoTitleBar"
       android:excludeFromRecents="true"
       android:noHistory="true"
+      android:taskAffinity="" />
+    <!-- Only the full-screen intent shows when locked. SystemUI asks for the unlock before a tap
+      starts NotificationTrampolineActivity. -->
+    <activity
+      android:name=".NotificationFullScreenTrampolineActivity"
+      android:exported="false"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
       android:taskAffinity=""
       android:showWhenLocked="true"
       tools:targetApi="27" />

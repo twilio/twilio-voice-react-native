@@ -68,7 +68,11 @@ on with a new meta-data key inside `<application>` in
 | `com.twilio.voice.launcher_permission_prompt` | `false` | The launcher activity requests the missing permissions when the launcher activity starts. The launcher activity also shows a rationale toast for each permission that the user denied before |
 
 Both keys apply to the activity that the launcher starts, including the target
-of an `activity-alias`. A key value other than `true` or `false` is ignored,
+of an `activity-alias`. A splash activity that starts another activity and
+calls `finish()` in `onCreate()` gets the window flags, and the activity it
+starts does not. The splash activity finishes before `onStart()`, so the SDK
+requests no permissions. Such an application must request the permissions
+itself. A key value other than `true` or `false` is ignored,
 and the SDK logs a warning.
 
 Without `com.twilio.voice.launcher_permission_prompt`, the application must

@@ -216,14 +216,6 @@ public class VoiceApplicationProxy {
   }
 
   /**
-   * Whether the launcher meta-data shows the launcher activity over the lock screen.
-   */
-  static boolean launcherShowsWhenLocked() {
-    final LauncherActivityCallbacks callbacks = VoiceApplicationProxy.instance.launcherActivityCallbacks;
-    return (null != callbacks) && callbacks.appliesWindowFlags();
-  }
-
-  /**
    * Only a boolean turns a key on. Any other type, such as a string, reads as
    * false with a warning.
    */

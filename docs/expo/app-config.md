@@ -71,6 +71,7 @@ native projects, so anything you edit inside `android/` or `ios/` by hand is dis
 | Mod | Effect |
 | --- | --- |
 | `withAndroidManifest` | Adds the `com.twilio.voice.launcher_window_flags` and `com.twilio.voice.launcher_permission_prompt` meta-data entries, both `"true"` unless an [option](#options) turns one off. When the Expo SDK version is resolvable from the app config, also adds a `com.twilio.voice.expo_version` meta-data entry carrying that version |
+| `withMainActivity`, `withMainApplication` | Read only. Warn when `MainActivity` still uses `VoiceActivityProxy` or `MainApplication` still uses `VoiceApplicationProxy`, as a prebuild that does not clean the native projects leaves the 1.8 plugin code in place. A leftover `VoiceActivityProxy` applies the window flags and the permission prompt whatever the options say |
 | `withInfoPlist` | Sets `NSMicrophoneUsageDescription` and adds `audio` and `voip` to `UIBackgroundModes`. When the Expo SDK version is resolvable, also sets `TwilioVoiceExpoVersion` |
 | `withEntitlementsPlist` | Sets `aps-environment` |
 

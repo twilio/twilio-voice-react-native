@@ -172,9 +172,12 @@ class NotificationUtility {
       callRecord.getUuid());
     PendingIntent piForegroundIntent = constructPendingIntentForTrampoline(
       context, callRecord, foregroundIntent);
-    // The category lets the trampoline tell the system launch from a user tap.
-    Intent fullScreenIntent = new Intent(foregroundIntent)
-      .addCategory(Constants.CATEGORY_FULL_SCREEN_INTENT);
+    // Only the full-screen intent shows when locked. A tap on the lock screen asks for the unlock.
+    Intent fullScreenIntent = constructMessage(
+      context,
+      Constants.ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION,
+      NotificationFullScreenTrampolineActivity.class,
+      callRecord.getUuid());
     PendingIntent piFullScreenIntent = constructPendingIntentForTrampoline(
       context, callRecord, fullScreenIntent);
 

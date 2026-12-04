@@ -15,6 +15,9 @@ const {
   withAndroidManifest,
   withInfoPlist,
   withEntitlementsPlist,
+  withMainActivity,
+  withMainApplication,
+  WarningAggregator,
   createRunOncePlugin,
 } = require('expo/config-plugins');
 const { inspect } = require('util');
@@ -126,6 +129,51 @@ function withVoiceLauncherMetaData(config, opts) {
   });
 }
 
+/* -------------------------------------------- android: leftover wiring */
+
+/**
+ * Earlier versions of this plugin wrote proxy calls into `MainActivity` and
+ * `MainApplication`. A prebuild that does not clean the native projects keeps
+ * those calls. `VoiceActivityProxy` applies the window flags and requests the
+ * permissions whatever the launcher options say, so a leftover call silently
+ * overrides a `false` option. These mods only read the source and warn.
+ */
+const LEFTOVER_WIRING = [
+  {
+    withFile: withMainActivity,
+    file: 'MainActivity',
+    proxy: 'VoiceActivityProxy',
+    effect:
+      'VoiceActivityProxy shows the launcher activity over the lock screen ' +
+      'and requests the permissions, whatever the launcherWindowFlags and ' +
+      'launcherPermissionPrompt options say.',
+  },
+  {
+    withFile: withMainApplication,
+    file: 'MainApplication',
+    proxy: 'VoiceApplicationProxy',
+    effect:
+      'The SDK now sets itself up, so VoiceApplicationProxy is not needed.',
+  },
+];
+
+function withVoiceLeftoverWiringWarnings(config) {
+  for (const { withFile, file, proxy, effect } of LEFTOVER_WIRING) {
+    config = withFile(config, (cfg) => {
+      if (new RegExp(`\\b${proxy}\\b`).test(cfg.modResults.contents)) {
+        WarningAggregator.addWarningAndroid(
+          TAG,
+          `${file} still uses ${proxy}, likely left by an earlier version ` +
+            `of this plugin. ${effect} Clean the native projects when you ` +
+            'prebuild to remove it.'
+        );
+      }
+      return cfg;
+    });
+  }
+  return config;
+}
+
 /* ------------------------------------------------------------------ ios */
 
 function withVoiceInfoPlist(config, { microphoneUsageDescription }) {
@@ -200,6 +248,7 @@ const withTwilioVoice = (config, props = {}) => {
 
   config = withVoiceExpoVersionMetaData(config);
   config = withVoiceLauncherMetaData(config, opts);
+  config = withVoiceLeftoverWiringWarnings(config);
   config = withVoiceInfoPlist(config, opts);
   config = withVoiceEntitlements(config, opts);
   return config;

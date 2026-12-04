@@ -25,10 +25,6 @@ class LauncherActivityCallbacks implements Application.ActivityLifecycleCallback
     this.permissionPrompt = permissionPrompt;
   }
 
-  boolean appliesWindowFlags() {
-    return windowFlags;
-  }
-
   @Override
   public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle savedInstanceState) {
     if (windowFlags && isLauncher(activity)) {

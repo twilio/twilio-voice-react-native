@@ -278,3 +278,72 @@ describe('launcher activity meta-data', () => {
     );
   });
 });
+
+/**
+ * A prebuild that does not clean keeps the proxy calls of an earlier plugin
+ * version. A leftover `VoiceActivityProxy` overrides a `false` launcher
+ * option, so the prebuild output names the file and the fix.
+ */
+describe('leftover proxy wiring', () => {
+  const { WarningAggregator } = require('expo/config-plugins');
+  let addWarningAndroid;
+
+  beforeEach(() => {
+    addWarningAndroid = jest
+      .spyOn(WarningAggregator, 'addWarningAndroid')
+      .mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    addWarningAndroid.mockRestore();
+  });
+
+  const source = (contents) => ({ path: 'x.kt', language: 'kt', contents });
+
+  it('warns when MainActivity still uses VoiceActivityProxy', async () => {
+    const contents = [
+      'import com.twiliovoicereactnative.VoiceActivityProxy',
+      'class MainActivity : ReactActivity() {',
+      '  private val voiceActivityProxy = VoiceActivityProxy(this) { }',
+      '}',
+    ].join('\n');
+    const out = await runMod(
+      baseConfig({ launcherWindowFlags: false }),
+      'android',
+      'mainActivity',
+      source(contents)
+    );
+    expect(out.contents).toBe(contents);
+    expect(addWarningAndroid).toHaveBeenCalledTimes(1);
+    const [property, text] = addWarningAndroid.mock.calls[0];
+    expect(property).toBe('twilio-voice-react-native');
+    expect(text).toContain('MainActivity still uses VoiceActivityProxy');
+    expect(text).toContain('Clean the native projects when you prebuild');
+  });
+
+  it('warns when MainApplication still uses VoiceApplicationProxy', async () => {
+    const contents =
+      'class MainApplication : Application() {\n' +
+      '  private val voiceApplicationProxy = VoiceApplicationProxy(this)\n' +
+      '}';
+    const out = await runMod(
+      baseConfig(),
+      'android',
+      'mainApplication',
+      source(contents)
+    );
+    expect(out.contents).toBe(contents);
+    expect(addWarningAndroid).toHaveBeenCalledTimes(1);
+    expect(addWarningAndroid.mock.calls[0][1]).toContain(
+      'MainApplication still uses VoiceApplicationProxy'
+    );
+  });
+
+  it.each([
+    ['mainActivity', 'class MainActivity : ReactActivity() {}'],
+    ['mainApplication', 'class MainApplication : Application() {}'],
+  ])('does not warn for a clean %s', async (mod, contents) => {
+    await runMod(baseConfig(), 'android', mod, source(contents));
+    expect(addWarningAndroid).not.toHaveBeenCalled();
+  });
+});
