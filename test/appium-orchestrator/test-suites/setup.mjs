@@ -6,6 +6,7 @@ import { remote } from 'webdriverio';
 
 import secrets from '../secrets.json' with { type: 'json' };
 import tokenJson from '../token.json' with { type: 'json' };
+import { createCallPlacer } from '../utilities/call-placement.mjs';
 
 /**
  * Capabilities shared by every platform. Platform-specific capabilities are
@@ -227,6 +228,16 @@ export const setupTestOrchestrator = async (env) => {
   /** @type {string} */
   const accessToken = tokenJson.accessToken;
 
+  // Read loosely, because a CI run writes a token.json without an identity and
+  // a secrets.json without a callPlacement block.
+  const identity = /** @type {Record<string, unknown>} */ (tokenJson).identity;
+  const callPlacementConfig = /** @type {Record<string, unknown>} */ (secrets)
+    .callPlacement;
+
+  // How a suite that needs an incoming call gets one, or why this run cannot
+  // place calls.
+  const callPlacement = createCallPlacer(callPlacementConfig, identity);
+
   const remoteOptions = env.USE_SAUCE
     ? getSauceOptions(env.PLATFORM)
     : env.PLATFORM === 'android'
@@ -281,10 +292,19 @@ export const setupTestOrchestrator = async (env) => {
         env.PLATFORM === 'android'
           ? driver.$('//*[@resource-id="text_testSuiteOutput"]')
           : driver.$('~text_testSuiteOutput'),
+
+      /**
+       * The harness writes `<n>:<command>` here when a suite needs the
+       * orchestrator to act. Same selector rules as the status above.
+       */
+      orchestratorCommand:
+        env.PLATFORM === 'android'
+          ? driver.$('//*[@resource-id="text_orchestratorCommand"]')
+          : driver.$('~text_orchestratorCommand'),
     },
   };
 
-  return { accessToken, driver, testElements };
+  return { accessToken, callPlacement, driver, testElements };
 };
 
 /** @typedef {Awaited<ReturnType<typeof setupTestOrchestrator>>} TestOrchestratorSetup */

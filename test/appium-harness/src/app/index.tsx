@@ -7,6 +7,7 @@ import { useCallControlsTest } from '../test-suites/call-controls';
 import { useCallMessageTest } from '../test-suites/call-message';
 import { useConnectOptionsTest } from '../test-suites/connect-options';
 import { useErrorsTest } from '../test-suites/errors';
+import { useIncomingCallBasicCiTest } from '../test-suites/incoming-call-basic-ci';
 import { useIncomingCallManualTest } from '../test-suites/incoming-call-manual';
 import { useOutgoingCallTest } from '../test-suites/outgoing-call';
 import { useIceTest } from '../test-suites/ice-test';
@@ -15,7 +16,7 @@ import { usePreflightTest } from '../test-suites/preflight';
 import { useQualityWarningsTest } from '../test-suites/quality-warnings';
 import { useRegistrationTest } from '../test-suites/registration';
 import { useVoiceApiTest } from '../test-suites/voice-api';
-import { TestStatus } from '../test-suites';
+import type { Orchestrator, TestStatus } from '../test-suites';
 import { getToken } from '../utilities/token/get-token';
 
 /**
@@ -27,6 +28,7 @@ import { getToken } from '../utilities/token/get-token';
  */
 
 type TEST_SUITE_ID =
+  | 'incoming-call-test-basic-ci'
   | 'incoming-call-test-manual'
   | 'call-controls-test'
   | 'call-message-test'
@@ -65,30 +67,44 @@ export const Application = () => {
 
   const voice = useVoice(logging);
 
+  const [orchestratorCommand, setOrchestratorCommand] =
+    React.useState<string>('');
+  const orchestratorCommandSequence = React.useRef(0);
+  const orchestrator = React.useMemo<Orchestrator>(() => ({
+    send: (command) => {
+      orchestratorCommandSequence.current += 1;
+      const entry = `${orchestratorCommandSequence.current}:${command}`;
+      logging.log.info(JSON.stringify({ orchestratorCommand: entry }));
+      setOrchestratorCommand(entry);
+    },
+  }), [logging.log]);
+
   const callControlsTest =
-    useCallControlsTest(token, voice, logging, setTestStatus);
+    useCallControlsTest(token, voice, logging, setTestStatus, orchestrator);
   const callMessageTest =
-    useCallMessageTest(token, voice, logging, setTestStatus);
+    useCallMessageTest(token, voice, logging, setTestStatus, orchestrator);
   const preflightTest =
-    usePreflightTest(token, voice, logging, setTestStatus);
+    usePreflightTest(token, voice, logging, setTestStatus, orchestrator);
   const voiceApiTest =
-    useVoiceApiTest(token, voice, logging, setTestStatus);
+    useVoiceApiTest(token, voice, logging, setTestStatus, orchestrator);
   const registrationTest =
-    useRegistrationTest(token, voice, logging, setTestStatus);
+    useRegistrationTest(token, voice, logging, setTestStatus, orchestrator);
   const errorsTest =
-    useErrorsTest(token, voice, logging, setTestStatus);
+    useErrorsTest(token, voice, logging, setTestStatus, orchestrator);
   const qualityWarningsTest =
-    useQualityWarningsTest(token, voice, logging, setTestStatus);
+    useQualityWarningsTest(token, voice, logging, setTestStatus, orchestrator);
   const connectOptionsTest =
-    useConnectOptionsTest(token, voice, logging, setTestStatus);
+    useConnectOptionsTest(token, voice, logging, setTestStatus, orchestrator);
   const outgoingCallTest =
-    useOutgoingCallTest(token, voice, logging, setTestStatus);
+    useOutgoingCallTest(token, voice, logging, setTestStatus, orchestrator);
   const iceTest =
-    useIceTest(token, voice, logging, setTestStatus);
+    useIceTest(token, voice, logging, setTestStatus, orchestrator);
   const incomingIceTest =
-    useIncomingIceTest(token, voice, logging, setTestStatus);
+    useIncomingIceTest(token, voice, logging, setTestStatus, orchestrator);
   const incomingCallManualTest =
-    useIncomingCallManualTest(token, voice, logging, setTestStatus);
+    useIncomingCallManualTest(token, voice, logging, setTestStatus, orchestrator);
+  const incomingCallBasicCiTest =
+    useIncomingCallBasicCiTest(token, voice, logging, setTestStatus, orchestrator);
 
   const performTest = React.useCallback(() => {
     if (testStatus !== 'not-started') {
@@ -109,6 +125,7 @@ export const Application = () => {
     }
 
     const suites: Record<TEST_SUITE_ID, () => Promise<void>> = {
+      'incoming-call-test-basic-ci': incomingCallBasicCiTest.perform,
       'incoming-call-test-manual': incomingCallManualTest.perform,
       'call-controls-test': callControlsTest.perform,
       'call-message-test': callMessageTest.perform,
@@ -171,6 +188,7 @@ export const Application = () => {
     iceTest.perform,
     incomingIceTest.perform,
     incomingCallManualTest.perform,
+    incomingCallBasicCiTest.perform,
     logging.log,
     setTestStatus,
     testSuiteId,
@@ -216,6 +234,15 @@ export const Application = () => {
         */}
       <Text testID='text_testSuiteStatus'>
         {testStatus}
+      </Text>
+
+      <Text>Orchestrator Command</Text>
+      {/*
+        * testID only, for the same reason as the status element above. Kept
+        * above the suite output, which grows past the bottom of the screen.
+        */}
+      <Text testID='text_orchestratorCommand'>
+        {orchestratorCommand}
       </Text>
 
       <Button

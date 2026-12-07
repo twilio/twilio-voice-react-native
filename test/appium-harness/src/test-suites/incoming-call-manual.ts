@@ -19,7 +19,12 @@ import {
   type StepResult,
 } from '../utilities/run-steps';
 import { safelySettlePromise } from '../utilities/safely-settle-promise';
-import { waitForCallEvent, waitForVoiceEvent } from '../utilities/wait-for-event';
+import {
+  onInvite,
+  waitForCallEvent,
+  waitForInviteEvent,
+  waitForVoiceEvent,
+} from '../utilities/wait-for-event';
 
 /**
  * Incoming call paths, on both platforms. Manual: the tester places each call
@@ -97,72 +102,6 @@ type Variant = {
 const prompt = (log: Log, action: string) => {
   log.warn(JSON.stringify({ TESTER_ACTION: action }));
 };
-
-/**
- * Binds and unbinds a `CallInvite` listener by event name.
- *
- * `Call`, `Voice`, `OutgoingCallMessage` and `PreflightTest` all declare a
- * generic `on(event, listener)` overload; `CallInvite` does not, so a value of
- * type `CallInvite.Event` matches none of its overloads. These two casts are
- * the whole workaround, and work at runtime because the underlying emitter
- * does not care.
- *
- * TODO: VBLOCKS-7135 - add the generic overload and `Listener.Generic` to
- * `CallInvite`, then drop these casts.
- */
-type LooseListener = (...args: any[]) => void;
-
-const onInvite = (
-  callInvite: CallInvite,
-  eventName: CallInvite.Event,
-  listener: LooseListener,
-) => {
-  (callInvite.on as unknown as (e: string, l: LooseListener) => void)(
-    eventName,
-    listener,
-  );
-};
-
-const offInvite = (
-  callInvite: CallInvite,
-  eventName: CallInvite.Event,
-  listener: LooseListener,
-) => {
-  (callInvite.off as unknown as (e: string, l: LooseListener) => void)(
-    eventName,
-    listener,
-  );
-};
-
-/**
- * Waits for one `CallInvite` event, resolving with its arguments or `null` on
- * timeout. Always unbinds.
- */
-const waitForInviteEvent = (
-  callInvite: CallInvite,
-  eventName: CallInvite.Event,
-  timeoutMs: number,
-): Promise<any[] | null> => new Promise((resolve) => {
-  let settled = false;
-
-  const settle = (args: any[] | null) => {
-    if (settled) {
-      return;
-    }
-    settled = true;
-    clearTimeout(timeoutId);
-    offInvite(callInvite, eventName, onEvent);
-    resolve(args);
-  };
-
-  const timeoutId = setTimeout(() => settle(null), timeoutMs);
-
-  function onEvent(...args: any[]) {
-    settle(args);
-  }
-
-  onInvite(callInvite, eventName, onEvent);
-});
 
 /**
  * Waits for `CallInvite.Event.Accepted` and asserts it carried a `Call`.

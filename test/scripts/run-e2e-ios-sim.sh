@@ -43,7 +43,7 @@ cleanup() {
     kill "$pid" 2>/dev/null || true
   done
   pkill -f "expo start --port 8081" 2>/dev/null || true
-  pkill -f "appium --port 4723" 2>/dev/null || true
+  pkill -f "appium.*--port 4723" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -56,7 +56,7 @@ xcrun simctl bootstatus "$SIM" -b >/dev/null 2>&1 || true
 echo "    $SIM"
 
 echo "--- mint fresh credentials ---"
-bash "$(dirname "${BASH_SOURCE[0]}")/mint-e2e-credentials.sh" "$REPO"
+bash "$(dirname "${BASH_SOURCE[0]}")/mint-e2e-credentials.sh" "$REPO" ios
 
 echo "--- metro ---"
 pkill -f "expo start" 2>/dev/null || true
@@ -70,7 +70,7 @@ echo "--- install app ---"
 xcrun simctl install "$SIM" "$APP"
 
 echo "--- appium ---"
-( cd "$REPO/test/appium-orchestrator" && exec npx appium --port 4723 ) >/tmp/ios-appium.log 2>&1 &
+( cd "$REPO/test/appium-orchestrator" && exec yarn run appium --port 4723 ) >/tmp/ios-appium.log 2>&1 &
 APPIUM_PID=$!
 until curl -s -o /dev/null -w '%{http_code}' http://localhost:4723/status 2>/dev/null | grep -q 200; do sleep 2; done
 echo "    up"
