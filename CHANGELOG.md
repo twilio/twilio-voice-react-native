@@ -1,7 +1,7 @@
 :warning: **Important**: If you are currently using a `2.0.0-preview.x` release and would like to migrate to `1.8.0` or later, please refer to this [section](#migrating-from-200-previewx) for more details.
 
-1.8.2 (In Progress)
-===================
+1.8.2 (December 7, 2026)
+========================
 
 ## Fixes
 
