@@ -82,8 +82,23 @@ function createRestCallPlacer(config, identity) {
       reason: 'callPlacement needs accountSid, apiKeySid and apiKeySecret for kind "rest"',
     };
   }
+  if (!accountSid.startsWith('AC')) {
+    return { reason: 'callPlacement.accountSid must be an Account SID that starts with AC' };
+  }
 
-  const client = twilio(apiKeySid, apiKeySecret, { accountSid });
+  // The twilio constructor throws on a malformed config. The constructor error
+  // messages do not carry a credential.
+  /** @type {ReturnType<typeof twilio>} */
+  let client;
+  try {
+    client = twilio(apiKeySid, apiKeySecret, { accountSid });
+  } catch (error) {
+    return {
+      reason: `callPlacement could not build a Twilio client: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
 
   return {
     async placeIncomingCall() {
