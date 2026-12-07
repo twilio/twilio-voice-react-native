@@ -9,6 +9,7 @@ import { writeFileSync } from 'node:fs';
  */
 import { getEnv, setupTestOrchestrator } from './setup.mjs';
 import { safelySettlePromise } from '../utilities/safely-settle-promise.mjs';
+import { typeVerified } from '../utilities/type-verified.mjs';
 
 /**
  * Suites implemented by the harness app, and whether the orchestrator can drive
@@ -22,7 +23,13 @@ import { safelySettlePromise } from '../utilities/safely-settle-promise.mjs';
  * reported as `Not run`. Why a suite was not run depends on the environment,
  * so the caller explains it rather than this list.
  *
+ * `needs` names what the orchestrator must provide while the suite runs. A
+ * suite that needs `callPlacement` in a run that cannot place calls is
+ * reported as `Blocked` without being started.
+ *
  * Keep in step with the `suites` record in the harness app's `src/app/index.tsx`.
+ *
+ * @type {Array<{ id: string, kind: 'automated' | 'blocked' | 'manual', needs?: Array<'callPlacement'> }>}
  */
 const SUITES = [
   { id: 'voice-api-test', kind: 'automated' },
@@ -34,6 +41,7 @@ const SUITES = [
   { id: 'call-message-test', kind: 'automated' },
   { id: 'preflight-test', kind: 'automated' },
   { id: 'ice-test', kind: 'automated' },
+  { id: 'incoming-call-test-basic-ci', kind: 'automated', needs: ['callPlacement'] },
   { id: 'incoming-ice-test', kind: 'blocked' },
   { id: 'quality-warnings-test', kind: 'blocked' },
   { id: 'incoming-call-test-manual', kind: 'manual' },
@@ -118,16 +126,61 @@ async function hideKeyboardIfPresent(driver) {
 }
 
 /**
+ * Parse the `<n>:<command>` text the harness writes into
+ * `text_orchestratorCommand`.
+ *
+ * @param {string} text
+ * @returns {{ sequence: number, command: string } | null} `null` for the empty
+ * text a runtime starts with.
+ */
+function parseOrchestratorCommand(text) {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return null;
+  }
+
+  const match = /^(\d+):(.+)$/.exec(trimmed);
+  if (!match) {
+    throw new Error(`the harness wrote a malformed orchestrator command "${trimmed}"`);
+  }
+
+  return { sequence: Number(match[1]), command: match[2] };
+}
+
+/**
+ * Act on the commands of a suite that needs call placement.
+ *
+ * @param {string} suiteId
+ * @param {TestOrchestratorSetup['callPlacement']} callPlacement
+ * @returns {(command: string) => Promise<void>}
+ */
+const callPlacementCommandHandler = (suiteId, callPlacement) => async (command) => {
+  if (command !== 'place-incoming-call') {
+    throw new Error(`${suiteId} sent an unknown orchestrator command "${command}"`);
+  }
+
+  if (!('placeIncomingCall' in callPlacement)) {
+    throw new Error(`${suiteId} asked for a call, but ${callPlacement.reason}`);
+  }
+
+  const callSid = await callPlacement.placeIncomingCall();
+  console.log(`${suiteId}: placed incoming call ${callSid}`);
+};
+
+/**
  * Drive one suite to completion.
  *
  * @param {TestOrchestratorSetup['accessToken']} accessToken
  * @param {TestOrchestratorSetup['driver']} driver
  * @param {TestOrchestratorSetup['testElements']} testElements
  * @param {string} suiteId
+ * @param {((command: string) => Promise<void>) | undefined} onCommand Acts on
+ * the suite's orchestrator commands. Omit for a suite that sends none, so its
+ * run reads no extra element.
  */
-async function runSuite(accessToken, driver, testElements, suiteId) {
+async function runSuite(accessToken, driver, testElements, suiteId, onCommand) {
   await testElements.textInput.token.waitForExist({ timeout: 30000, interval: 1000 });
-  await testElements.textInput.token.setValue(accessToken, { mask: true });
+  await typeVerified(driver, testElements.textInput.token, accessToken, { secure: true });
 
   /**
    * Dismiss the keyboard between fields.
@@ -141,7 +194,7 @@ async function runSuite(accessToken, driver, testElements, suiteId) {
   await hideKeyboardIfPresent(driver);
 
   await testElements.textInput.testSuiteId.waitForExist({ timeout: 10000, interval: 500 });
-  await testElements.textInput.testSuiteId.setValue(suiteId);
+  await typeVerified(driver, testElements.textInput.testSuiteId, suiteId);
 
   await hideKeyboardIfPresent(driver);
 
@@ -159,10 +212,48 @@ async function runSuite(accessToken, driver, testElements, suiteId) {
     { timeout: 15000, interval: 500, timeoutMsg: `${suiteId} never left not-started` }
   );
 
+  // The harness numbers its commands from 1 in every runtime, and the app is
+  // restarted before each suite.
+  let lastSequence = 0;
+
+  // A failed command ends the wait at once rather than being retried by
+  // `waitUntil` until the suite timeout, and is thrown once the wait ends. A
+  // failed read of the element is not a failed command, so `waitUntil` retries
+  // the read on the next poll.
+  /** @type {unknown} */
+  let commandError;
+
   await driver.waitUntil(
-    async () => TERMINAL.includes(await testElements.text.testSuiteStatus.getText()),
+    async () => {
+      if (TERMINAL.includes(await testElements.text.testSuiteStatus.getText())) {
+        return true;
+      }
+
+      if (!onCommand) {
+        return false;
+      }
+
+      const commandText = await testElements.text.orchestratorCommand.getText();
+
+      try {
+        const parsed = parseOrchestratorCommand(commandText);
+        if (parsed && parsed.sequence > lastSequence) {
+          lastSequence = parsed.sequence;
+          await onCommand(parsed.command);
+        }
+      } catch (error) {
+        commandError = error;
+        return true;
+      }
+
+      return false;
+    },
     { timeout: SUITE_TIMEOUT_MS, interval: 2000, timeoutMsg: `${suiteId} timed out` }
   );
+
+  if (commandError) {
+    throw commandError;
+  }
 
   const finalStatus = await testElements.text.testSuiteStatus.getText();
   if (finalStatus === 'failure') {
@@ -274,7 +365,7 @@ const main = async () => {
     return 1;
   }
 
-  const { accessToken, driver, testElements } = setupResult.value;
+  const { accessToken, callPlacement, driver, testElements } = setupResult.value;
 
   /** @type {Array<{ id: string, status: string, detail?: string, seconds?: number }>} */
   const results = [];
@@ -289,6 +380,13 @@ const main = async () => {
       continue;
     }
 
+    const needsCallPlacement = suite.needs?.includes('callPlacement') ?? false;
+
+    if (needsCallPlacement && 'reason' in callPlacement) {
+      results.push({ id: suite.id, status: 'Blocked', detail: callPlacement.reason });
+      continue;
+    }
+
     const started = Date.now();
     const restart = await safelySettlePromise(restartApp(driver));
     if (restart.status === 'rejected') {
@@ -297,7 +395,15 @@ const main = async () => {
     }
 
     const outcome = await safelySettlePromise(
-      runSuite(accessToken, driver, testElements, suite.id)
+      runSuite(
+        accessToken,
+        driver,
+        testElements,
+        suite.id,
+        needsCallPlacement
+          ? callPlacementCommandHandler(suite.id, callPlacement)
+          : undefined
+      )
     );
     const seconds = Math.round((Date.now() - started) / 1000);
 

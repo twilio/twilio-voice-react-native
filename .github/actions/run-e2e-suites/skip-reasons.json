@@ -2,6 +2,7 @@
   "common": {
     "quality-warnings-test": "the SauceLabs device has no deterministic audio input.",
     "incoming-call-test-manual": "requires a human to answer the call.",
+    "incoming-call-test-basic-ci": "CI cannot place incoming calls to the harness yet.",
     "ice-test": "the valid-* variants skip because no TURN credentials are bundled at build time."
   },
   "android": {
