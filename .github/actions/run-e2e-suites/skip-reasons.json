@@ -3,6 +3,7 @@
     "quality-warnings-test": "the SauceLabs device has no deterministic audio input.",
     "incoming-call-test-manual": "requires a human to answer the call.",
     "incoming-call-test-basic-ci": "CI cannot place incoming calls to the harness yet.",
+    "turbomodule-incoming-test": "CI cannot place incoming calls to the harness yet.",
     "ice-test": "the valid-* variants skip because no TURN credentials are bundled at build time."
   },
   "android": {
@@ -18,6 +19,9 @@
     "android": {
       "call-controls-test": {
         "select-audio-device-while-connected": "the step is limited to iOS until in-call audio device selection is verified on Android (VBLOCKS-7358)."
+      },
+      "turbomodule-incoming-test": {
+        "stale-invite-reject-after-accept": "the reject-after-accept rejection is an iOS change. On Android a stale reject would end the accepted call."
       }
     },
     "ios": {

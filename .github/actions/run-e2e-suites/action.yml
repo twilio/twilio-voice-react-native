@@ -122,7 +122,7 @@ runs:
         PLATFORM: ${{ inputs.platform }}
         ANDROID_PACKAGE: ${{ inputs.android-package }}
         IOS_BUNDLE_ID: ${{ inputs.ios-bundle-id }}
-        SUITES: voice-api-test,errors-test,connect-options-test,outgoing-call-test,call-controls-test,call-message-test,preflight-test,ice-test
+        SUITES: voice-api-test,errors-test,connect-options-test,outgoing-call-test,call-controls-test,call-message-test,preflight-test,ice-test,turbomodule-test
         RESULTS_JSON: ${{ github.workspace }}/temp/results.json
       run: |
         set -euo pipefail

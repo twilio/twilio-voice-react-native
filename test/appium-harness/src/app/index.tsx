@@ -15,6 +15,8 @@ import { useIncomingIceTest } from '../test-suites/incoming-ice-test';
 import { usePreflightTest } from '../test-suites/preflight';
 import { useQualityWarningsTest } from '../test-suites/quality-warnings';
 import { useRegistrationTest } from '../test-suites/registration';
+import { useTurboModuleTest } from '../test-suites/turbomodule';
+import { useTurboModuleIncomingTest } from '../test-suites/turbomodule-incoming';
 import { useVoiceApiTest } from '../test-suites/voice-api';
 import type { Orchestrator, TestStatus } from '../test-suites';
 import { getToken } from '../utilities/token/get-token';
@@ -38,6 +40,8 @@ type TEST_SUITE_ID =
   | 'outgoing-call-test'
   | 'incoming-ice-test'
   | 'voice-api-test'
+  | 'turbomodule-test'
+  | 'turbomodule-incoming-test'
   | 'errors-test'
   | 'connect-options-test'
   | 'ice-test';
@@ -105,6 +109,10 @@ export const Application = () => {
     useIncomingCallManualTest(token, voice, logging, setTestStatus, orchestrator);
   const incomingCallBasicCiTest =
     useIncomingCallBasicCiTest(token, voice, logging, setTestStatus, orchestrator);
+  const turboModuleTest =
+    useTurboModuleTest(token, voice, logging, setTestStatus, orchestrator);
+  const turboModuleIncomingTest =
+    useTurboModuleIncomingTest(token, voice, logging, setTestStatus, orchestrator);
 
   const performTest = React.useCallback(() => {
     if (testStatus !== 'not-started') {
@@ -131,6 +139,8 @@ export const Application = () => {
       'call-message-test': callMessageTest.perform,
       'preflight-test': preflightTest.perform,
       'voice-api-test': voiceApiTest.perform,
+      'turbomodule-test': turboModuleTest.perform,
+      'turbomodule-incoming-test': turboModuleIncomingTest.perform,
       'registration-test': registrationTest.perform,
       'errors-test': errorsTest.perform,
       'quality-warnings-test': qualityWarningsTest.perform,
@@ -189,6 +199,8 @@ export const Application = () => {
     incomingIceTest.perform,
     incomingCallManualTest.perform,
     incomingCallBasicCiTest.perform,
+    turboModuleTest.perform,
+    turboModuleIncomingTest.perform,
     logging.log,
     setTestStatus,
     testSuiteId,
