@@ -1201,6 +1201,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # A second prebuild adds a plugin that overrides onNewIntent, to check the
+      # prebuild output when the SDK plugin runs beside such a plugin. This
+      # prebuild runs after the upload, so the override stays out of the Sauce
+      # Labs APK.
+      - name: Expo prebuild (android) with an onNewIntent override
+        working-directory: test/expo
+        env:
+          EXPO_TEMPLATE: ${{ steps.expo-template.outputs.path }}
+          TEST_EXPO_ON_NEW_INTENT: "true"
+        run: yarn run prebuild --clean --platform=android --template "$EXPO_TEMPLATE"
+
+      - name: Check the onNewIntent prebuild output
+        run: test/scripts/check-expo-on-new-intent.sh test/expo/android
+
       - name: Remove Artifactory credentials and the generated config
         if: always()
         run: |
