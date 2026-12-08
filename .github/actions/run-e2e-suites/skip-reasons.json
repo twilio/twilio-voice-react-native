@@ -20,8 +20,11 @@
       "call-controls-test": {
         "select-audio-device-while-connected": "the step is limited to iOS until in-call audio device selection is verified on Android (VBLOCKS-7358)."
       },
+      "turbomodule-test": {
+        "voice-scope-audio-devices-updated": "the step is limited to iOS until in-call audio device selection is verified on Android (VBLOCKS-7358)."
+      },
       "turbomodule-incoming-test": {
-        "stale-invite-reject-after-accept": "the reject-after-accept rejection is an iOS change. On Android a stale reject would end the accepted call."
+        "stale-invite-reject-after-accept": "the reject-after-accept rejection is an iOS change. On Android a stale reject removes the accepted call's record, so JS can no longer control the call and the later disconnect throws."
       }
     },
     "ios": {

@@ -6,6 +6,7 @@ import {
   Voice,
 } from '@twilio/voice-react-native-sdk';
 import type { Orchestrator, UseTestSuite } from '../test-suites';
+import { delay } from '../utilities/delay';
 import { expect } from '../utilities/expect';
 import {
   describeError,
@@ -92,7 +93,14 @@ const expectRejectedWith = async (
   label: string,
   log: Log,
 ): Promise<void> => {
-  const result = await safelySettlePromise(promise);
+  const result = await Promise.race([
+    safelySettlePromise(promise),
+    delay(EVENT_TIMEOUT_MS).then(() => undefined),
+  ]);
+
+  if (!result) {
+    throw new Error(`${label} did not settle`);
+  }
 
   log.info(JSON.stringify({
     label,
@@ -288,8 +296,9 @@ const STEPS: Array<Step<Context>> = [
     },
   },
   {
-    // Android only checks for a native call invite record, which an accepted
-    // call keeps, so the Android reject would end the accepted call.
+    // On Android the stale reject removes the accepted call's record, so JS
+    // can no longer control the call. The later disconnect then throws when
+    // CallListenerProxy.onDisconnected finds no call record.
     name: 'stale-invite-reject-after-accept',
     description:
       'reject() on a stale handle for the accepted call invite rejects with ' +

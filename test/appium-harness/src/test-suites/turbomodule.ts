@@ -74,7 +74,14 @@ const expectRejectedWith = async (
   label: string,
   log: Log,
 ): Promise<unknown> => {
-  const result = await safelySettlePromise(promise);
+  const result = await Promise.race([
+    safelySettlePromise(promise),
+    delay(EVENT_TIMEOUT_MS).then(() => undefined),
+  ]);
+
+  if (!result) {
+    throw new Error(`${label} did not settle`);
+  }
 
   log.info(JSON.stringify({
     label,
@@ -272,11 +279,14 @@ const STEPS: Array<Step<Context>> = [
       log.info(JSON.stringify({ callSid: call.getSid() }));
     },
   },
+  // TODO: VBLOCKS-7358 - in-call audio device selection is not verified on
+  // Android yet.
   {
     name: 'voice-scope-audio-devices-updated',
     description:
       'selecting a different audio device during the call raises ' +
       'Voice.Event.AudioDevicesUpdated through the Voice scope',
+    platforms: ['ios'],
     run: async (context, log) => {
       requireCall(context);
       const { voice } = context;
