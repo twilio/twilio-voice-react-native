@@ -37,6 +37,7 @@ module.exports = {
     plugins: [
       '@twilio/voice-react-native-sdk',
       './plugins/withFmtCxx17',
+      '../plugins/withSpecConformanceErrors',
       useHarness ? ['expo-router', { root: 'harness' }] : 'expo-router',
       [
         'expo-splash-screen',

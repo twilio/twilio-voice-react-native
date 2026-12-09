@@ -303,6 +303,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/appium-harness/ios twiliovoicereactnativesdkappiumharness.xcworkspace
+
       - name: Remove Artifactory credentials and generated secrets
         if: always()
         run: |
@@ -552,6 +557,11 @@ jobs:
           path: test/app/ipa/TwilioVoiceExampleNewArch.ipa
           if-no-files-found: error
           retention-days: 14
+
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/app/ios TwilioVoiceExampleNewArch.xcworkspace
 
       - name: Remove Artifactory credentials
         if: always()
@@ -909,6 +919,11 @@ jobs:
       - name: Check autolinking and pod linkage
         run: test/scripts/check-ios-package.sh test/package-check/bare/ios BarePackageCheck "${{ matrix.linkage }}"
 
+      # Runs after the linkage check, because the check leaves the SDK pod's
+      # build products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/package-check/bare/ios BarePackageCheck.xcworkspace
+
       - name: Remove Artifactory credentials
         if: always()
         run: rm -f ~/.npmrc ~/.yarnrc.yml
@@ -1043,6 +1058,11 @@ jobs:
 
       - name: Check autolinking and pod linkage
         run: test/scripts/check-ios-package.sh test/package-check/expo/ios ExpoPackageCheck "${{ matrix.linkage }}"
+
+      # Runs after the linkage check, because the check leaves the SDK pod's
+      # build products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/package-check/expo/ios ExpoPackageCheck.xcworkspace
 
       - name: Remove Artifactory credentials
         if: always()
@@ -1374,6 +1394,11 @@ jobs:
           path: test/expo/ipa/TwilioVoiceExpoExample.ipa
           if-no-files-found: error
           retention-days: 14
+
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/expo/ios TwilioVoiceExpoExample.xcworkspace
 
       - name: Remove Artifactory credentials and the generated config
         if: always()

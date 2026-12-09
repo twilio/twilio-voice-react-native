@@ -82,6 +82,15 @@ Both apps:
 - `ios/Podfile` sets C++17 on the `fmt` pod after `react_native_post_install`.
   React Native 0.76 pins fmt 11.0.2, which does not compile as C++20 under
   Xcode 26.4 and later.
+- `ios/Podfile` calls `add_spec_conformance_errors` from
+  `test/scripts/spec_conformance_errors.rb` after `react_native_post_install`.
+  `add_spec_conformance_errors` appends `-Werror=protocol`,
+  `-Werror=method-signatures` and `-Werror=mismatched-parameter-types` to
+  `OTHER_CFLAGS` and `OTHER_CPLUSPLUSFLAGS` on the `twilio-voice-react-native`
+  pod. A missing or renamed spec method, or a spec method with a wrong
+  parameter type, then fails the build instead of failing at runtime. The
+  flags apply to the whole SDK pod, so a missing `@required` method of any
+  adopted protocol, such as `TVOCallDelegate`, also fails the build.
 
 `expo/`:
 
@@ -101,6 +110,10 @@ Both apps:
   adds the plugin. The plugin is a copy of `test/expo/plugins/withFmtCxx17.js`,
   because the plugin in `test/expo` resolves `expo/config-plugins` from
   `test/expo`, which the package checks do not install.
+- `app.json` adds the shared `test/plugins/withSpecConformanceErrors.js`
+  plugin, which adds the same `add_spec_conformance_errors` call to the
+  prebuilt Podfile. The shared plugin resolves `expo/config-plugins` from the
+  app that loads the plugin, so the package check needs no copy.
 - `.gitignore` ignores the generated `android/` and `ios/` folders, and the
   `google-services.json` that CI copies in. The prebuild reads
   `google-services.json`, so CI copies the file in before the prebuild.
