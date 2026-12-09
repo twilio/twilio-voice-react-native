@@ -77,6 +77,13 @@ Both apps:
   the release build runs R8. The template ships with R8 off.
 - `android/app/build.gradle` applies `com.google.gms.google-services`, and
   `android/build.gradle` adds its `classpath`. The SDK needs Firebase for push.
+- `android/app/build.gradle` uses `android/app/src/noProvider/AndroidManifest.xml`
+  as the release manifest when the Gradle property `packageCheckNoProvider` is
+  set. That manifest removes `androidx.startup.InitializationProvider` with
+  `tools:node="remove"`, the way the WorkManager docs describe. CI builds the
+  release APK a second time with `-PpackageCheckNoProvider`, to check an app
+  that removes the provider. The switch reads only whether the property is set,
+  so `-PpackageCheckNoProvider=false` also removes the provider.
 - `.gitignore` ignores `android/app/google-services.json`, which CI copies in
   from `.github/fixtures/`.
 - `ios/Podfile` sets C++17 on the `fmt` pod after `react_native_post_install`.

@@ -6,6 +6,11 @@ const secrets = require('./secrets.json');
 const newArchEnabled = process.env.TEST_EXPO_NEW_ARCH !== 'false';
 const useHarness = process.env.TEST_EXPO_ENTRY === 'harness';
 
+// Adds a second plugin that overrides `onNewIntent` in `MainActivity`, to check
+// the prebuild output when the SDK plugin runs beside such a plugin. Only the
+// prebuild reads this switch.
+const withOnNewIntent = process.env.TEST_EXPO_ON_NEW_INTENT === 'true';
+
 module.exports = {
   expo: {
     name: 'TwilioVoiceExpoExample',
@@ -38,6 +43,7 @@ module.exports = {
       '@twilio/voice-react-native-sdk',
       './plugins/withFmtCxx17',
       '../plugins/withSpecConformanceErrors',
+      ...(withOnNewIntent ? ['./plugins/withOnNewIntentOverride'] : []),
       useHarness ? ['expo-router', { root: 'harness' }] : 'expo-router',
       [
         'expo-splash-screen',

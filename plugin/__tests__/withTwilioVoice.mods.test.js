@@ -224,42 +224,72 @@ describe('Expo SDK version recorded at build time', () => {
 });
 
 describe('launcher activity meta-data', () => {
-  const launcherManifest = (props) =>
-    runMod(baseConfig(props), 'android', 'manifest', emptyManifest());
+  const launcherManifest = (props, manifest = emptyManifest()) =>
+    runMod(baseConfig(props), 'android', 'manifest', manifest);
 
-  it('writes both keys as true by default', async () => {
-    const out = await launcherManifest();
+  const metaData = (name, value) => ({
+    $: { 'android:name': name, 'android:value': value },
+  });
+
+  /**
+   * An `ABSENT` option is left out of the props, because an explicit
+   * `undefined` throws.
+   */
+  const ABSENT = 'absent';
+  const launcherProps = (windowFlags, permissionPrompt) => {
+    const props = {};
+    if (windowFlags !== ABSENT) {
+      props.launcherWindowFlags = windowFlags;
+    }
+    if (permissionPrompt !== ABSENT) {
+      props.launcherPermissionPrompt = permissionPrompt;
+    }
+    return props;
+  };
+
+  it.each([
+    [ABSENT, ABSENT, 'true', 'true'],
+    [ABSENT, true, 'true', 'true'],
+    [ABSENT, false, 'true', 'false'],
+    [true, ABSENT, 'true', 'true'],
+    [true, true, 'true', 'true'],
+    [true, false, 'true', 'false'],
+    [false, ABSENT, 'false', 'true'],
+    [false, true, 'false', 'true'],
+    [false, false, 'false', 'false'],
+  ])(
+    'launcherWindowFlags %s and launcherPermissionPrompt %s write %s and %s',
+    async (windowFlags, permissionPrompt, windowFlagsValue, promptValue) => {
+      const out = await launcherManifest(
+        launcherProps(windowFlags, permissionPrompt)
+      );
+      expect(out.manifest.application[0]['meta-data']).toStrictEqual([
+        metaData(WINDOW_FLAGS, windowFlagsValue),
+        metaData(PERMISSION_PROMPT, promptValue),
+      ]);
+    }
+  );
+
+  /**
+   * A prebuild that does not clean starts from the manifest of the last
+   * prebuild, so the keys can already be there with other values.
+   */
+  it('overwrites keys left by an earlier prebuild and keeps other meta-data', async () => {
+    const manifest = emptyManifest();
+    manifest.manifest.application[0]['meta-data'] = [
+      metaData('com.example.other', 'kept'),
+      metaData(WINDOW_FLAGS, 'true'),
+      metaData(PERMISSION_PROMPT, 'false'),
+    ];
+    const out = await launcherManifest(
+      { launcherWindowFlags: false },
+      manifest
+    );
     expect(out.manifest.application[0]['meta-data']).toStrictEqual([
-      { $: { 'android:name': WINDOW_FLAGS, 'android:value': 'true' } },
-      { $: { 'android:name': PERMISSION_PROMPT, 'android:value': 'true' } },
+      metaData('com.example.other', 'kept'),
+      metaData(WINDOW_FLAGS, 'false'),
+      metaData(PERMISSION_PROMPT, 'true'),
     ]);
-  });
-
-  it('writes true for an option set to true', async () => {
-    const out = await launcherManifest({
-      launcherWindowFlags: true,
-      launcherPermissionPrompt: true,
-    });
-    expect(metaDataByName(out)).toStrictEqual({
-      [WINDOW_FLAGS]: 'true',
-      [PERMISSION_PROMPT]: 'true',
-    });
-  });
-
-  it('writes false for launcherWindowFlags only', async () => {
-    const out = await launcherManifest({ launcherWindowFlags: false });
-    expect(metaDataByName(out)).toStrictEqual({
-      [WINDOW_FLAGS]: 'false',
-      [PERMISSION_PROMPT]: 'true',
-    });
-  });
-
-  it('writes false for launcherPermissionPrompt only', async () => {
-    const out = await launcherManifest({ launcherPermissionPrompt: false });
-    expect(metaDataByName(out)).toStrictEqual({
-      [WINDOW_FLAGS]: 'true',
-      [PERMISSION_PROMPT]: 'false',
-    });
   });
 
   /**
