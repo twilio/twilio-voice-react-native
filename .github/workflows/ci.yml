@@ -639,7 +639,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify the runner has an Android SDK
+      # check-android-package.sh decodes the APK with apkanalyzer and parses the
+      # manifest with yq, so a missing tool fails here instead of after the build.
+      - name: Verify the runner has an Android SDK, apkanalyzer and yq
         run: |
           set -euo pipefail
 
@@ -656,6 +658,15 @@ jobs:
               exit 1
             fi
           done
+
+          if ! command -v apkanalyzer >/dev/null 2>&1 && [ ! -x "${SDK_DIR}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "::error::No apkanalyzer on PATH or in ${SDK_DIR}/cmdline-tools/latest/bin."
+            exit 1
+          fi
+          if ! command -v yq >/dev/null 2>&1; then
+            echo "::error::No yq on PATH."
+            exit 1
+          fi
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "::notice::Using Android SDK at ${SDK_DIR}"
@@ -683,8 +694,19 @@ jobs:
         working-directory: test/package-check/bare/android
         run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
 
-      - name: Check autolinking and R8
+      - name: Check the release APK
         run: test/scripts/check-android-package.sh test/package-check/bare/android
+
+      # Deleting the first build's outputs keeps the next check from passing on
+      # a stale APK or mapping.txt.
+      - name: Assemble the R8 release APK with InitializationProvider removed
+        working-directory: test/package-check/bare/android
+        run: |
+          rm -rf app/build/outputs
+          ./gradlew assembleRelease --no-daemon -PpackageCheckNoProvider -Dorg.gradle.jvmargs=-Xmx4g
+
+      - name: Check the provider-removed release APK
+        run: test/scripts/check-android-package.sh --no-provider test/package-check/bare/android
 
       - name: Remove Artifactory credentials and the generated config
         if: always()
@@ -725,7 +747,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify the runner has an Android SDK
+      # check-android-package.sh decodes the APK with apkanalyzer and parses the
+      # manifest with yq, so a missing tool fails here instead of after the build.
+      - name: Verify the runner has an Android SDK, apkanalyzer and yq
         run: |
           set -euo pipefail
 
@@ -742,6 +766,15 @@ jobs:
               exit 1
             fi
           done
+
+          if ! command -v apkanalyzer >/dev/null 2>&1 && [ ! -x "${SDK_DIR}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "::error::No apkanalyzer on PATH or in ${SDK_DIR}/cmdline-tools/latest/bin."
+            exit 1
+          fi
+          if ! command -v yq >/dev/null 2>&1; then
+            echo "::error::No yq on PATH."
+            exit 1
+          fi
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "::notice::Using Android SDK at ${SDK_DIR}"
@@ -793,7 +826,7 @@ jobs:
         working-directory: test/package-check/expo/android
         run: ./gradlew assembleRelease --no-daemon -Pandroid.enableProguardInReleaseBuilds=true -Dorg.gradle.jvmargs=-Xmx4g
 
-      - name: Check autolinking and R8
+      - name: Check the release APK
         run: test/scripts/check-android-package.sh test/package-check/expo/android
 
       - name: Remove Artifactory credentials and the generated config
