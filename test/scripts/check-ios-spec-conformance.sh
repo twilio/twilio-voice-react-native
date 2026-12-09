@@ -23,6 +23,13 @@
 # because the failed rebuilds leave the SDK pod's products out of date.
 #
 # <ios-dir> is the app's ios/ folder. <workspace> is the .xcworkspace name.
+# Each CI job's build step has the exact `xcodebuild` command for that app.
+# The script exits 0 when both checks pass, 1 when a check or the restore
+# fails, and 2 on a setup problem. The rebuild logs are in
+# <ios-dir>/build/check-ios-spec-conformance-*.log.
+#
+# Do not edit the SDK source while the script runs, because the restore
+# overwrites the SDK source with the backup.
 set -uo pipefail
 
 if [ $# -ne 2 ]; then
