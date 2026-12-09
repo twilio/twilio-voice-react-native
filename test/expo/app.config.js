@@ -42,6 +42,7 @@ module.exports = {
     plugins: [
       '@twilio/voice-react-native-sdk',
       './plugins/withFmtCxx17',
+      '../plugins/withSpecConformanceErrors',
       ...(withOnNewIntent ? ['./plugins/withOnNewIntentOverride'] : []),
       useHarness ? ['expo-router', { root: 'harness' }] : 'expo-router',
       [

@@ -23,6 +23,7 @@ const config = {
     },
     plugins: [
       '@twilio/voice-react-native-sdk',
+      '../plugins/withSpecConformanceErrors',
       'expo-router',
     ],
     experiments: {

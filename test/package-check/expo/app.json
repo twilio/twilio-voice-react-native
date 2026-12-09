@@ -27,6 +27,10 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["@twilio/voice-react-native-sdk", "./plugins/withFmtCxx17"]
+    "plugins": [
+      "@twilio/voice-react-native-sdk",
+      "./plugins/withFmtCxx17",
+      "../../plugins/withSpecConformanceErrors"
+    ]
   }
 }
