@@ -68,10 +68,10 @@ until curl -s -o /dev/null -w '%{http_code}' http://localhost:4723/status 2>/dev
 echo "    up"
 
 echo "--- suites ---"
-RESULTS_DIR="$REPO/test/results"; mkdir -p "$RESULTS_DIR"
+RESULTS_DIR="${RESULTS_DIR:-$REPO/test/results}"; mkdir -p "$RESULTS_DIR"
 cd "$REPO/test/appium-orchestrator"
 set +e
-PLATFORM=ios IOS_TARGET=device IOS_APP="$APP" SUITES="$SUITES" node test-suites/index.mjs
+RESULTS_DIR="$RESULTS_DIR" PLATFORM=ios IOS_TARGET=device IOS_APP="$APP" SUITES="$SUITES" node test-suites/index.mjs
 EXIT=$?
 set -e
 exit $EXIT

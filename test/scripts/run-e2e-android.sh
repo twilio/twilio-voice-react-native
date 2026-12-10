@@ -124,7 +124,7 @@ LOGCAT_PID=$!
 
 cd "$REPO/test/appium-orchestrator"
 set +e
-PLATFORM=android AVD="$AVD" SUITES="$SUITES" node test-suites/index.mjs
+ADB="$ADB" RESULTS_DIR="$RESULTS_DIR" PLATFORM=android AVD="$AVD" SUITES="$SUITES" node test-suites/index.mjs
 EXIT=$?
 set -e
 

@@ -6,8 +6,19 @@ import { writeFileSync } from 'node:fs';
 
 /**
  * @import { TestOrchestratorSetup } from './setup.mjs'
+ * @import { ProcessKilledRun } from '../utilities/process-killed-run.mjs'
  */
 import { getEnv, setupTestOrchestrator } from './setup.mjs';
+import {
+  appIdOf,
+  hideKeyboardIfPresent,
+  parseOrchestratorCommand,
+} from '../utilities/harness-ui.mjs';
+import {
+  createProcessKilledRun,
+  finishProcessKilledRun,
+  killAndAnswerIncomingCall,
+} from '../utilities/process-killed-run.mjs';
 import { safelySettlePromise } from '../utilities/safely-settle-promise.mjs';
 import { typeVerified } from '../utilities/type-verified.mjs';
 
@@ -44,6 +55,8 @@ const SUITES = [
   { id: 'incoming-call-test-basic-ci', kind: 'automated', needs: ['callPlacement'] },
   { id: 'turbomodule-test', kind: 'automated' },
   { id: 'turbomodule-incoming-test', kind: 'automated', needs: ['callPlacement'] },
+  // Blocked until it passes 30 of 30 local runs on each platform.
+  { id: 'process-killed-test', kind: 'blocked', needs: ['callPlacement'] },
   { id: 'incoming-ice-test', kind: 'blocked' },
   { id: 'quality-warnings-test', kind: 'blocked' },
   { id: 'incoming-call-test-manual', kind: 'manual' },
@@ -69,98 +82,36 @@ const SUITE_TIMEOUT_MS = parseInt(process.env.SUITE_TIMEOUT_MS || '', 10) || 600
  * @param {TestOrchestratorSetup['driver']} driver
  */
 async function restartApp(driver) {
-  // `capabilities` is what the server returned and `requestedCapabilities` is
-  // what the session asked for. The returned set wins where it carries the
-  // identifier, and the requested set fills the gap when Sauce Labs does not
-  // echo the identifier back. A missing identifier fails every suite in the
-  // run, because `restartApp` runs before each one.
-  const caps = /** @type {Record<string, any>} */ ({
-    ...(driver.requestedCapabilities || {}),
-    ...(driver.capabilities || {}),
-  });
-  const appId =
-    caps['appium:appPackage'] ||
-    caps.appPackage ||
-    caps['appium:bundleId'] ||
-    caps.bundleId;
-
-  if (!appId) {
-    throw new Error('cannot restart the app: no appPackage or bundleId capability');
-  }
+  // A missing identifier fails every suite in the run, because `restartApp`
+  // runs before each one.
+  const appId = appIdOf(driver);
 
   await driver.terminateApp(appId);
   await driver.activateApp(appId);
 }
 
 /**
- * Hide the software keyboard, ignoring the case where none is shown.
- *
- * @param {TestOrchestratorSetup['driver']} driver
- */
-async function hideKeyboardIfPresent(driver) {
-  try {
-    if (!(await driver.isKeyboardShown())) {
-      return;
-    }
-
-    if (driver.isIOS) {
-      // The generic hideKeyboard always fails on iOS with "Did not know how to
-      // dismiss the keyboard", and webdriverio retries it three times, so each
-      // call site costs about fifteen seconds. The harness inputs have no
-      // return key and no accessory bar, so name the dismiss keys explicitly
-      // and tap outside the keyboard if none of them exist.
-      try {
-        await driver.execute('mobile: hideKeyboard', {
-          keys: ['Done', 'Return', 'return', 'Dismiss'],
-        });
-        return;
-      } catch {
-        const { width } = await driver.getWindowSize();
-        await driver.execute('mobile: tap', { x: Math.floor(width / 2), y: 80 });
-        return;
-      }
-    }
-
-    await driver.hideKeyboard();
-  } catch {
-    // Not all drivers implement this, and "no keyboard" is not an error here.
-  }
-}
-
-/**
- * Parse the `<n>:<command>` text the harness writes into
- * `text_orchestratorCommand`.
- *
- * @param {string} text
- * @returns {{ sequence: number, command: string } | null} `null` for the empty
- * text a runtime starts with.
- */
-function parseOrchestratorCommand(text) {
-  const trimmed = text.trim();
-  if (trimmed === '') {
-    return null;
-  }
-
-  const match = /^(\d+):(.+)$/.exec(trimmed);
-  if (!match) {
-    throw new Error(`the harness wrote a malformed orchestrator command "${trimmed}"`);
-  }
-
-  return { sequence: Number(match[1]), command: match[2] };
-}
-
-/**
  * Act on the commands of a suite that needs call placement.
  *
+ * `kill-and-answer-incoming-call` is only for `process-killed-test`, which
+ * passes the run that collects its results.
+ *
  * @param {string} suiteId
- * @param {TestOrchestratorSetup['callPlacement']} callPlacement
- * @returns {(command: string) => Promise<void>}
+ * @param {TestOrchestratorSetup} setup
+ * @param {ProcessKilledRun | undefined} processKilledRun
+ * @returns {(command: string, sequence: number) => Promise<void>}
  */
-const callPlacementCommandHandler = (suiteId, callPlacement) => async (command) => {
+const callPlacementCommandHandler = (suiteId, setup, processKilledRun) => async (command, sequence) => {
+  if (command === 'kill-and-answer-incoming-call' && processKilledRun) {
+    await killAndAnswerIncomingCall(setup, processKilledRun, sequence);
+    return;
+  }
+
   if (command !== 'place-incoming-call') {
     throw new Error(`${suiteId} sent an unknown orchestrator command "${command}"`);
   }
 
+  const { callPlacement } = setup;
   if (!('placeIncomingCall' in callPlacement)) {
     throw new Error(`${suiteId} asked for a call, but ${callPlacement.reason}`);
   }
@@ -176,7 +127,7 @@ const callPlacementCommandHandler = (suiteId, callPlacement) => async (command) 
  * @param {TestOrchestratorSetup['driver']} driver
  * @param {TestOrchestratorSetup['testElements']} testElements
  * @param {string} suiteId
- * @param {((command: string) => Promise<void>) | undefined} onCommand Acts on
+ * @param {((command: string, sequence: number) => Promise<void>) | undefined} onCommand Acts on
  * the suite's orchestrator commands. Omit for a suite that sends none, so its
  * run reads no extra element.
  */
@@ -241,7 +192,7 @@ async function runSuite(accessToken, driver, testElements, suiteId, onCommand) {
         const parsed = parseOrchestratorCommand(commandText);
         if (parsed && parsed.sequence > lastSequence) {
           lastSequence = parsed.sequence;
-          await onCommand(parsed.command);
+          await onCommand(parsed.command, parsed.sequence);
         }
       } catch (error) {
         commandError = error;
@@ -308,6 +259,41 @@ async function failingSteps(testElements) {
 }
 
 /**
+ * The result of a `process-killed-test` run. The run fails when the native
+ * event order check fails, even if the harness reported success.
+ *
+ * @param {TestOrchestratorSetup} setup
+ * @param {ProcessKilledRun} run
+ * @param {import('../utilities/safely-settle-promise.mjs').PromiseResult<string, any>} outcome
+ * @param {number} seconds
+ */
+async function processKilledResult(setup, run, outcome, seconds) {
+  const { testElements } = setup;
+  const status = await safelySettlePromise(testElements.text.testSuiteStatus.getText());
+  const output = await safelySettlePromise(testElements.text.testSuiteOutput.getText());
+
+  const checked = await finishProcessKilledRun(setup, run, {
+    harnessStatus: status.status === 'resolved' ? status.value : 'unknown',
+    harnessDetail: output.status === 'resolved' ? output.value : '',
+    resultsDir: process.env.RESULTS_DIR,
+  });
+
+  const id = 'process-killed-test';
+  if (checked.reason === null) {
+    return { id, status: 'Pass', seconds, ...checked };
+  }
+  if (outcome.status === 'resolved' && outcome.value === 'blocked') {
+    return { id, status: 'Blocked', detail: checked.reason, seconds, ...checked };
+  }
+
+  const detail =
+    outcome.status === 'rejected'
+      ? String(outcome.error?.message || outcome.error)
+      : `native event order: ${checked.nativeOrder?.failures.join('; ')}`;
+  return { id, status: 'Fail', detail, seconds, ...checked };
+}
+
+/**
  * @param {Array<{ id: string, status: string, detail?: string, seconds?: number }>} results
  * @param {{ platform: string, avd?: string }} context
  */
@@ -367,9 +353,10 @@ const main = async () => {
     return 1;
   }
 
-  const { accessToken, callPlacement, driver, testElements } = setupResult.value;
+  const setup = setupResult.value;
+  const { accessToken, callPlacement, driver, testElements } = setup;
 
-  /** @type {Array<{ id: string, status: string, detail?: string, seconds?: number }>} */
+  /** @type {Array<{ id: string, status: string, detail?: string, seconds?: number, [key: string]: unknown }>} */
   const results = [];
 
   for (const suite of SUITES) {
@@ -389,6 +376,9 @@ const main = async () => {
       continue;
     }
 
+    const processKilledRun =
+      suite.id === 'process-killed-test' ? createProcessKilledRun() : undefined;
+
     const started = Date.now();
     const restart = await safelySettlePromise(restartApp(driver));
     if (restart.status === 'rejected') {
@@ -403,13 +393,15 @@ const main = async () => {
         testElements,
         suite.id,
         needsCallPlacement
-          ? callPlacementCommandHandler(suite.id, callPlacement)
+          ? callPlacementCommandHandler(suite.id, setup, processKilledRun)
           : undefined
       )
     );
     const seconds = Math.round((Date.now() - started) / 1000);
 
-    if (outcome.status === 'rejected') {
+    if (processKilledRun) {
+      results.push(await processKilledResult(setup, processKilledRun, outcome, seconds));
+    } else if (outcome.status === 'rejected') {
       results.push({
         id: suite.id,
         status: 'Fail',

@@ -10,6 +10,7 @@ import { useErrorsTest } from '../test-suites/errors';
 import { useIncomingCallBasicCiTest } from '../test-suites/incoming-call-basic-ci';
 import { useIncomingCallManualTest } from '../test-suites/incoming-call-manual';
 import { useOutgoingCallTest } from '../test-suites/outgoing-call';
+import { useProcessKilledTest } from '../test-suites/process-killed';
 import { useIceTest } from '../test-suites/ice-test';
 import { useIncomingIceTest } from '../test-suites/incoming-ice-test';
 import { usePreflightTest } from '../test-suites/preflight';
@@ -20,6 +21,8 @@ import { useTurboModuleIncomingTest } from '../test-suites/turbomodule-incoming'
 import { useVoiceApiTest } from '../test-suites/voice-api';
 import type { Orchestrator, TestStatus } from '../test-suites';
 import { getToken } from '../utilities/token/get-token';
+import { BOOT_ID } from '../utilities/boot-id';
+import { KillOwnProcess } from '../../modules/kill-own-process';
 
 /**
  * NOTE: VBLOCKS-6582
@@ -32,6 +35,7 @@ import { getToken } from '../utilities/token/get-token';
 type TEST_SUITE_ID =
   | 'incoming-call-test-basic-ci'
   | 'incoming-call-test-manual'
+  | 'process-killed-test'
   | 'call-controls-test'
   | 'call-message-test'
   | 'preflight-test'
@@ -71,6 +75,24 @@ export const Application = () => {
 
   const voice = useVoice(logging);
 
+  /**
+   * iOS creates the PushKit registry only when JavaScript asks for it. After
+   * `process-killed-test` kills the harness, the process that the VoIP push
+   * starts runs no suite step before the push, so CallKit would never show.
+   * The kill module's flag says this launch follows that kill.
+   */
+  React.useEffect(() => {
+    if (!KillOwnProcess?.consumeKillArmedFlag()) {
+      return;
+    }
+    logging.log.info(JSON.stringify({ killArmedAtLaunch: true }));
+    voice.voice.initializePushRegistry().catch((error) => {
+      logging.log.error(JSON.stringify({ killArmedAtLaunch: true, error: String(error) }));
+    });
+    // Once per runtime, on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [orchestratorCommand, setOrchestratorCommand] =
     React.useState<string>('');
   const orchestratorCommandSequence = React.useRef(0);
@@ -80,6 +102,9 @@ export const Application = () => {
       const entry = `${orchestratorCommandSequence.current}:${command}`;
       logging.log.info(JSON.stringify({ orchestratorCommand: entry }));
       setOrchestratorCommand(entry);
+    },
+    continueAfter: (sequence) => {
+      orchestratorCommandSequence.current = sequence;
     },
   }), [logging.log]);
 
@@ -113,6 +138,8 @@ export const Application = () => {
     useTurboModuleTest(token, voice, logging, setTestStatus, orchestrator);
   const turboModuleIncomingTest =
     useTurboModuleIncomingTest(token, voice, logging, setTestStatus, orchestrator);
+  const processKilledTest =
+    useProcessKilledTest(token, voice, logging, setTestStatus, orchestrator);
 
   const performTest = React.useCallback(() => {
     if (testStatus !== 'not-started') {
@@ -132,8 +159,9 @@ export const Application = () => {
       return;
     }
 
-    const suites: Record<TEST_SUITE_ID, () => Promise<void>> = {
+    const suites: Record<TEST_SUITE_ID, (args: string[]) => Promise<void>> = {
       'incoming-call-test-basic-ci': incomingCallBasicCiTest.perform,
+      'process-killed-test': processKilledTest.perform,
       'incoming-call-test-manual': incomingCallManualTest.perform,
       'call-controls-test': callControlsTest.perform,
       'call-message-test': callMessageTest.perform,
@@ -153,9 +181,10 @@ export const Application = () => {
     // `hasOwnProperty` rather than a plain lookup so that a suite id naming an
     // inherited `Object.prototype` member - `toString`, `valueOf`,
     // `constructor` - does not resolve to that member and skip the guard below.
-    const perform = Object.prototype.hasOwnProperty.call(suites, testSuiteId)
-      ? (suites[testSuiteId as TEST_SUITE_ID] as
-          | (() => Promise<void>)
+    const [suiteName, ...suiteArgs] = testSuiteId.split(':');
+    const perform = Object.prototype.hasOwnProperty.call(suites, suiteName)
+      ? (suites[suiteName as TEST_SUITE_ID] as
+          | ((args: string[]) => Promise<void>)
           | undefined)
       : undefined;
 
@@ -184,7 +213,7 @@ export const Application = () => {
     // indefinitely.
     //
     // TODO: VBLOCKS-7138
-    return perform();
+    return perform(suiteArgs);
   }, [
     callControlsTest.perform,
     callMessageTest.perform,
@@ -201,6 +230,7 @@ export const Application = () => {
     incomingCallBasicCiTest.perform,
     turboModuleTest.perform,
     turboModuleIncomingTest.perform,
+    processKilledTest.perform,
     logging.log,
     setTestStatus,
     testSuiteId,
@@ -255,6 +285,15 @@ export const Application = () => {
         */}
       <Text testID='text_orchestratorCommand'>
         {orchestratorCommand}
+      </Text>
+
+      {/*
+        * The id changes in every JavaScript runtime, so a driver can prove a
+        * relaunch. testID only, for the same reason as the status element.
+        */}
+      <Text>Boot ID</Text>
+      <Text testID='text_bootId'>
+        {BOOT_ID}
       </Text>
 
       <Button

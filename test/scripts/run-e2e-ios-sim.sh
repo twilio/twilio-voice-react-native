@@ -76,7 +76,7 @@ until curl -s -o /dev/null -w '%{http_code}' http://localhost:4723/status 2>/dev
 echo "    up"
 
 echo "--- suites ---"
-RESULTS_DIR="$REPO/test/results"; mkdir -p "$RESULTS_DIR"
+RESULTS_DIR="${RESULTS_DIR:-$REPO/test/results}"; mkdir -p "$RESULTS_DIR"
 SIMLOG="$RESULTS_DIR/ios-sim-$(date +%Y%m%d-%H%M%S).log"
 # The app's console output arrives under the process name rather than
 # `processImagePath`. Stream broadly and filter after, and take a `log show`
@@ -88,7 +88,7 @@ LOGPID=$!
 
 cd "$REPO/test/appium-orchestrator"
 set +e
-PLATFORM=ios IOS_TARGET=simulator IOS_SIM_NAME="$SIM_NAME" SUITES="$SUITES" node test-suites/index.mjs
+RESULTS_DIR="$RESULTS_DIR" PLATFORM=ios IOS_TARGET=simulator IOS_SIM_NAME="$SIM_NAME" SUITES="$SUITES" node test-suites/index.mjs
 EXIT=$?
 set -e
 kill "$LOGPID" 2>/dev/null || true

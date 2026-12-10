@@ -21,21 +21,64 @@ const CALLER = 'client:rn-e2e-caller';
 const RING_TIMEOUT_SECONDS = 60;
 
 /**
- * Repeats the greeting for about a minute, so audio keeps flowing for the whole
- * call. 40 plays at an estimated 1.5 seconds each. The play length is a guess,
- * not a measurement.
+ * How many times the far end repeats its greeting, so audio keeps flowing for
+ * the whole call. 40 plays at an estimated 1.5 seconds each last about a
+ * minute. The play length is a guess, not a measurement.
  */
-const TWIML = (() => {
-  const response = new twilio.twiml.VoiceResponse();
-  response.say({ loop: 40 }, 'Ahoy world');
-  return response.toString();
-})();
+export const DEFAULT_SAY_LOOP = 40;
 
 /**
- * Places an incoming call to this run's client, and resolves with the call SID.
- *
- * @typedef {{ placeIncomingCall: () => Promise<string> }} CallPlacer
+ * For `process-killed-test`, whose call stays up through a kill, an answer from
+ * the system UI and a relaunch. The iOS relaunch alone took about 49 seconds in
+ * earlier local runs, so the default far end could hang up before the resumed
+ * suite checks the call.
  */
+export const LONG_SAY_LOOP = 120;
+
+/** @param {number} sayLoop */
+function buildTwiml(sayLoop) {
+  const response = new twilio.twiml.VoiceResponse();
+  response.say({ loop: sayLoop }, 'Ahoy world');
+  return response.toString();
+}
+
+/**
+ * `placeIncomingCall` places an incoming call to this run's client, and
+ * resolves with the call SID. `endCall` hangs up a call the placer placed, and
+ * resolves when the call has ended or had already ended.
+ *
+ * @typedef {{
+ *   placeIncomingCall: (options?: { sayLoop?: number }) => Promise<string>,
+ *   endCall: (callSid: string) => Promise<void>,
+ * }} CallPlacer
+ */
+
+/**
+ * The Calls API error code for an update to a call that is no longer in
+ * progress.
+ */
+const CALL_NOT_IN_PROGRESS = 21220;
+
+/**
+ * Rethrows a Calls API error with its status, code and message, which do not
+ * carry a credential.
+ *
+ * twilio 4.x does not export `RestException` from the package root, so a Calls
+ * API error is recognized by its numeric `status`.
+ *
+ * @param {unknown} error
+ * @returns {never}
+ */
+function throwRestError(error) {
+  const restError = /** @type {{ status?: unknown, code?: unknown }} */ (error);
+  if (error instanceof Error && typeof restError.status === 'number') {
+    throw new Error(
+      `the Calls API answered HTTP ${restError.status}: ` +
+        `${restError.code ?? 'no code'} ${error.message}`
+    );
+  }
+  throw error;
+}
 
 /**
  * Build the placer that the `callPlacement` block describes, for the client
@@ -101,27 +144,29 @@ function createRestCallPlacer(config, identity) {
   }
 
   return {
-    async placeIncomingCall() {
+    async placeIncomingCall(options) {
       try {
         const call = await client.calls.create({
           to: `client:${identity}`,
           from: CALLER,
-          twiml: TWIML,
+          twiml: buildTwiml(options?.sayLoop ?? DEFAULT_SAY_LOOP),
           timeout: RING_TIMEOUT_SECONDS,
         });
         return call.sid;
       } catch (error) {
-        // twilio 4.x does not export `RestException` from the package root,
-        // so a Calls API error is recognized by its numeric `status`. The
-        // status, code and message do not carry a credential.
-        const restError = /** @type {{ status?: unknown, code?: unknown }} */ (error);
-        if (error instanceof Error && typeof restError.status === 'number') {
-          throw new Error(
-            `the Calls API answered HTTP ${restError.status}: ` +
-              `${restError.code ?? 'no code'} ${error.message}`
-          );
+        throwRestError(error);
+      }
+    },
+
+    async endCall(callSid) {
+      try {
+        await client.calls(callSid).update({ status: 'completed' });
+      } catch (error) {
+        const code = /** @type {{ code?: unknown }} */ (error).code;
+        if (code === CALL_NOT_IN_PROGRESS) {
+          return;
         }
-        throw error;
+        throwRestError(error);
       }
     },
   };
