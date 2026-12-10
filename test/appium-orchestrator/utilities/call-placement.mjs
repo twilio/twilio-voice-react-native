@@ -29,11 +29,12 @@ export const DEFAULT_SAY_LOOP = 40;
 
 /**
  * For `process-killed-test`, whose call stays up through a kill, an answer from
- * the system UI and a relaunch. The iOS relaunch alone took about 49 seconds in
- * earlier local runs, so the default far end could hang up before the resumed
- * suite checks the call.
+ * the system UI and a relaunch. In local iOS runs, the resumed suite checked the
+ * call 84 to 156 seconds after the answer. A loop of 120 hung up first in some
+ * of those runs. The suite or the runner ends the call when the run finishes,
+ * so a longer loop does not lengthen a normal run.
  */
-export const LONG_SAY_LOOP = 120;
+export const LONG_SAY_LOOP = 400;
 
 /** @param {number} sayLoop */
 function buildTwiml(sayLoop) {
