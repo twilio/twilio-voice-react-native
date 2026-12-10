@@ -55,8 +55,7 @@ const SUITES = [
   { id: 'incoming-call-test-basic-ci', kind: 'automated', needs: ['callPlacement'] },
   { id: 'turbomodule-test', kind: 'automated' },
   { id: 'turbomodule-incoming-test', kind: 'automated', needs: ['callPlacement'] },
-  // Blocked until it passes 30 of 30 local runs on each platform.
-  { id: 'process-killed-test', kind: 'blocked', needs: ['callPlacement'] },
+  { id: 'process-killed-test', kind: 'automated', needs: ['callPlacement'] },
   { id: 'incoming-ice-test', kind: 'blocked' },
   { id: 'quality-warnings-test', kind: 'blocked' },
   { id: 'incoming-call-test-manual', kind: 'manual' },

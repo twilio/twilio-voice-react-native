@@ -201,6 +201,16 @@ const IOS_ANSWER_SELECTORS = [
 ];
 
 /**
+ * In some local iOS 27 runs, the incoming call showed only as a status bar
+ * button named "Incoming call, <time>", with no banner and no answer button.
+ */
+const IOS_CALL_PILL_SELECTOR =
+  '-ios predicate string:type == "XCUIElementTypeButton" AND name BEGINSWITH "Incoming call"';
+
+/** How long to wait between taps on the iOS status bar call button. */
+const CALL_PILL_TAP_INTERVAL_MS = 5000;
+
+/**
  * @param {Driver} driver
  * @param {string[]} selectors
  */
@@ -234,6 +244,7 @@ export async function answerFromSystemUi(driver, timeoutMs) {
     await driver.openNotifications();
   }
 
+  let lastPillTap = 0;
   while (Date.now() - started < timeoutMs) {
     try {
       const answer = await findFirst(driver, selectors);
@@ -241,6 +252,16 @@ export async function answerFromSystemUi(driver, timeoutMs) {
         const shownMs = Date.now() - started;
         await answer.click();
         return { shownMs };
+      }
+      if (driver.isIOS && Date.now() - lastPillTap >= CALL_PILL_TAP_INTERVAL_MS) {
+        const pill = await findFirst(driver, [IOS_CALL_PILL_SELECTOR]);
+        if (pill) {
+          // Tapping the status bar call button is expected to expand the call
+          // UI to show the answer button.
+          lastPillTap = Date.now();
+          console.log('answerFromSystemUi: tapped the iOS status bar call button');
+          await pill.click();
+        }
       }
     } catch {
       // The source read can fail while the shade or the banner animates.
