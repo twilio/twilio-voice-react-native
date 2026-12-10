@@ -288,7 +288,9 @@ async function processKilledResult(setup, run, outcome, seconds) {
   const detail =
     outcome.status === 'rejected'
       ? String(outcome.error?.message || outcome.error)
-      : `native event order: ${checked.nativeOrder?.failures.join('; ')}`;
+      : checked.reason === 'order'
+        ? `native event order: ${checked.nativeOrder?.failures.join('; ')}`
+        : checked.reason;
   return { id, status: 'Fail', detail, seconds, ...checked };
 }
 

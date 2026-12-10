@@ -145,11 +145,14 @@ export function checkNativeEventOrder(platform, lines, callSid) {
 
 /**
  * Evidence on iOS that the VoIP push reached the device. The SDK logs no line
- * for the PushKit callback itself, so this takes the CallKit report or the
- * system push daemon's receipt for a VoIP topic. Observed runs show the CallKit
- * report. The push daemon line is not yet seen in a run.
+ * for the PushKit callback itself, so this takes the CallKit report, a failed
+ * CallKit report, or the system push daemon's receipt for a VoIP topic. A
+ * failed report means the push arrived and the SDK failed, so the run is a
+ * suite failure. Observed runs show the CallKit report. The push daemon line is
+ * not yet seen in a run.
  */
-const IOS_PUSH_SEEN = /Incoming call successfully reported\.|Received message for enabled topic '[^']*\.voip'/;
+const IOS_PUSH_SEEN =
+  /Incoming call successfully reported\.|Failed to report incoming call|Received message for enabled topic '[^']*\.voip'/;
 
 /**
  * Whether an iOS syslog line can matter to `checkNativeEventOrder` or
