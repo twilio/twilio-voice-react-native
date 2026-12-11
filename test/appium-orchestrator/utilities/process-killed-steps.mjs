@@ -12,7 +12,8 @@ import { appIdOf } from './harness-ui.mjs';
 import { StageError } from './run-reason.mjs';
 
 /**
- * The host steps of `process-killed-test`. Each one is an Appium
+ * The host steps of `process-killed-test`, and the system call UI steps that
+ * `backgrounded-call-test` shares. Each one is an Appium
  * command where Appium has one, so the steps also work on a device cloud.
  */
 
@@ -201,6 +202,26 @@ const IOS_ANSWER_SELECTORS = [
 ];
 
 /**
+ * The Decline action of the incoming call notification. Android 17 exposes
+ * the action label as the content description. Only `Decline` matches, so the
+ * tap cannot land on the `Dismiss` action of another notification.
+ */
+const ANDROID_DECLINE_SELECTORS = [
+  'android=new UiSelector().textMatches("(?i)^decline$")',
+  'android=new UiSelector().descriptionMatches("(?i)^decline$")',
+];
+
+/**
+ * The CallKit decline buttons, most specific first. iOS 27 matched only
+ * `Decline`.
+ */
+const IOS_DECLINE_SELECTORS = [
+  '-ios predicate string:type == "XCUIElementTypeButton" AND name == "declineCall" AND hittable == 1',
+  '-ios predicate string:type == "XCUIElementTypeButton" AND ' +
+    '(name == "Decline" OR label == "Decline call") AND hittable == 1',
+];
+
+/**
  * In some local iOS 27 runs, the incoming call showed only as a status bar
  * button named "Incoming call, <time>", with no banner and no answer button.
  */
@@ -225,9 +246,8 @@ async function findFirst(driver, selectors) {
 }
 
 /**
- * Answer the incoming call from the system UI while the harness process is
- * dead: the notification shade on Android, CallKit on iOS. The wait covers the
- * push delivery.
+ * Answer the incoming call from the system UI: the notification shade on
+ * Android, CallKit on iOS. The wait covers the push delivery.
  *
  * On iOS, `autoAcceptAlerts` in the session capabilities answers the
  * microphone alert that a fresh install shows after the answer.
@@ -237,8 +257,49 @@ async function findFirst(driver, selectors) {
  * @returns {Promise<{ shownMs: number }>}
  */
 export async function answerFromSystemUi(driver, timeoutMs) {
+  return tapSystemCallUi(
+    driver,
+    'answer',
+    driver.isIOS ? IOS_ANSWER_SELECTORS : ANDROID_ANSWER_SELECTORS,
+    timeoutMs
+  );
+}
+
+/**
+ * Decline the incoming call from the system UI: the notification shade on
+ * Android, CallKit on iOS. The wait covers the push delivery.
+ *
+ * The Android decline action opens no activity, so the shade stays open over
+ * the app. The back press closes the shade.
+ *
+ * @param {Driver} driver
+ * @param {number} timeoutMs
+ * @returns {Promise<{ shownMs: number }>}
+ */
+export async function declineFromSystemUi(driver, timeoutMs) {
+  const result = await tapSystemCallUi(
+    driver,
+    'decline',
+    driver.isIOS ? IOS_DECLINE_SELECTORS : ANDROID_DECLINE_SELECTORS,
+    timeoutMs
+  );
+  if (!driver.isIOS) {
+    await driver.pressKeyCode(ANDROID_KEYCODE_BACK);
+  }
+  return result;
+}
+
+/**
+ * Wait for the first of `selectors` in the system call UI and tap it.
+ *
+ * @param {Driver} driver
+ * @param {string} buttonName Names the button in the timeout error.
+ * @param {string[]} selectors
+ * @param {number} timeoutMs
+ * @returns {Promise<{ shownMs: number }>}
+ */
+async function tapSystemCallUi(driver, buttonName, selectors, timeoutMs) {
   const started = Date.now();
-  const selectors = driver.isIOS ? IOS_ANSWER_SELECTORS : ANDROID_ANSWER_SELECTORS;
 
   if (!driver.isIOS) {
     await driver.openNotifications();
@@ -247,19 +308,19 @@ export async function answerFromSystemUi(driver, timeoutMs) {
   let lastPillTap = 0;
   while (Date.now() - started < timeoutMs) {
     try {
-      const answer = await findFirst(driver, selectors);
-      if (answer) {
+      const button = await findFirst(driver, selectors);
+      if (button) {
         const shownMs = Date.now() - started;
-        await answer.click();
+        await button.click();
         return { shownMs };
       }
       if (driver.isIOS && Date.now() - lastPillTap >= CALL_PILL_TAP_INTERVAL_MS) {
         const pill = await findFirst(driver, [IOS_CALL_PILL_SELECTOR]);
         if (pill) {
           // Tapping the status bar call button is expected to expand the call
-          // UI to show the answer button.
+          // UI to show the answer and decline buttons.
           lastPillTap = Date.now();
-          console.log('answerFromSystemUi: tapped the iOS status bar call button');
+          console.log(`${buttonName} from the system UI: tapped the iOS status bar call button`);
           await pill.click();
         }
       }
@@ -273,5 +334,5 @@ export async function answerFromSystemUi(driver, timeoutMs) {
     // Close the shade, so the taps of the next suite do not land on it.
     await driver.pressKeyCode(ANDROID_KEYCODE_BACK).catch(() => {});
   }
-  throw new StageError('call-ui', `no answer button within ${timeoutMs} ms`);
+  throw new StageError('call-ui', `no ${buttonName} button within ${timeoutMs} ms`);
 }

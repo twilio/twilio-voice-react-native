@@ -7,8 +7,14 @@ import { writeFileSync } from 'node:fs';
 /**
  * @import { TestOrchestratorSetup } from './setup.mjs'
  * @import { ProcessKilledRun } from '../utilities/process-killed-run.mjs'
+ * @import { BackgroundedRun } from '../utilities/backgrounded-run.mjs'
  */
 import { getEnv, setupTestOrchestrator } from './setup.mjs';
+import {
+  backgroundAndHandleIncomingCall,
+  createBackgroundedRun,
+  finishBackgroundedRun,
+} from '../utilities/backgrounded-run.mjs';
 import {
   appIdOf,
   hideKeyboardIfPresent,
@@ -56,6 +62,7 @@ const SUITES = [
   { id: 'turbomodule-test', kind: 'automated' },
   { id: 'turbomodule-incoming-test', kind: 'automated', needs: ['callPlacement'] },
   { id: 'process-killed-test', kind: 'automated', needs: ['callPlacement'] },
+  { id: 'backgrounded-call-test', kind: 'automated', needs: ['callPlacement'] },
   { id: 'incoming-ice-test', kind: 'blocked' },
   { id: 'quality-warnings-test', kind: 'blocked' },
   { id: 'incoming-call-test-manual', kind: 'manual' },
@@ -92,17 +99,28 @@ async function restartApp(driver) {
 /**
  * Act on the commands of a suite that needs call placement.
  *
- * `kill-and-answer-incoming-call` is only for `process-killed-test`, which
- * passes the run that collects its results.
+ * `kill-and-answer-incoming-call` is only for `process-killed-test`, and the
+ * `background-and-...` commands are only for `backgrounded-call-test`. Each of
+ * those suites passes the run that collects its results.
  *
  * @param {string} suiteId
  * @param {TestOrchestratorSetup} setup
- * @param {ProcessKilledRun | undefined} processKilledRun
+ * @param {{ processKilledRun?: ProcessKilledRun, backgroundedRun?: BackgroundedRun }} runs
  * @returns {(command: string, sequence: number) => Promise<void>}
  */
-const callPlacementCommandHandler = (suiteId, setup, processKilledRun) => async (command, sequence) => {
+const callPlacementCommandHandler = (suiteId, setup, { processKilledRun, backgroundedRun }) => async (command, sequence) => {
   if (command === 'kill-and-answer-incoming-call' && processKilledRun) {
     await killAndAnswerIncomingCall(setup, processKilledRun, sequence);
+    return;
+  }
+
+  if (command === 'background-and-answer-incoming-call' && backgroundedRun) {
+    await backgroundAndHandleIncomingCall(setup, backgroundedRun, 'answer');
+    return;
+  }
+
+  if (command === 'background-and-decline-incoming-call' && backgroundedRun) {
+    await backgroundAndHandleIncomingCall(setup, backgroundedRun, 'decline');
     return;
   }
 
@@ -258,26 +276,29 @@ async function failingSteps(testElements) {
 }
 
 /**
- * The result of a `process-killed-test` run. The run fails when the native
- * event order check fails, even if the harness reported success.
+ * The result of a suite whose run the orchestrator checks after the suite,
+ * such as `process-killed-test`. The run fails when the native event order
+ * check fails, even if the harness reported success.
  *
+ * @template {{ reason: string | null }} C
+ * @param {string} id
  * @param {TestOrchestratorSetup} setup
- * @param {ProcessKilledRun} run
  * @param {import('../utilities/safely-settle-promise.mjs').PromiseResult<string, any>} outcome
  * @param {number} seconds
+ * @param {(options: { harnessStatus: string, harnessDetail: string, resultsDir?: string }) => Promise<C>} finish
+ * @param {(checked: C) => string[]} orderFailures
  */
-async function processKilledResult(setup, run, outcome, seconds) {
+async function checkedRunResult(id, setup, outcome, seconds, finish, orderFailures) {
   const { testElements } = setup;
   const status = await safelySettlePromise(testElements.text.testSuiteStatus.getText());
   const output = await safelySettlePromise(testElements.text.testSuiteOutput.getText());
 
-  const checked = await finishProcessKilledRun(setup, run, {
+  const checked = await finish({
     harnessStatus: status.status === 'resolved' ? status.value : 'unknown',
     harnessDetail: output.status === 'resolved' ? output.value : '',
     resultsDir: process.env.RESULTS_DIR,
   });
 
-  const id = 'process-killed-test';
   if (checked.reason === null) {
     return { id, status: 'Pass', seconds, ...checked };
   }
@@ -289,7 +310,7 @@ async function processKilledResult(setup, run, outcome, seconds) {
     outcome.status === 'rejected'
       ? String(outcome.error?.message || outcome.error)
       : checked.reason === 'order'
-        ? `native event order: ${checked.nativeOrder?.failures.join('; ')}`
+        ? `native event order: ${orderFailures(checked).join('; ')}`
         : checked.reason;
   return { id, status: 'Fail', detail, seconds, ...checked };
 }
@@ -379,6 +400,8 @@ const main = async () => {
 
     const processKilledRun =
       suite.id === 'process-killed-test' ? createProcessKilledRun() : undefined;
+    const backgroundedRun =
+      suite.id === 'backgrounded-call-test' ? createBackgroundedRun() : undefined;
 
     const started = Date.now();
     const restart = await safelySettlePromise(restartApp(driver));
@@ -394,14 +417,37 @@ const main = async () => {
         testElements,
         suite.id,
         needsCallPlacement
-          ? callPlacementCommandHandler(suite.id, setup, processKilledRun)
+          ? callPlacementCommandHandler(suite.id, setup, { processKilledRun, backgroundedRun })
           : undefined
       )
     );
     const seconds = Math.round((Date.now() - started) / 1000);
 
     if (processKilledRun) {
-      results.push(await processKilledResult(setup, processKilledRun, outcome, seconds));
+      results.push(
+        await checkedRunResult(
+          suite.id,
+          setup,
+          outcome,
+          seconds,
+          (options) => finishProcessKilledRun(setup, processKilledRun, options),
+          (checked) => checked.nativeOrder?.failures ?? []
+        )
+      );
+    } else if (backgroundedRun) {
+      results.push(
+        await checkedRunResult(
+          suite.id,
+          setup,
+          outcome,
+          seconds,
+          (options) => finishBackgroundedRun(setup, backgroundedRun, options),
+          (checked) =>
+            checked.nativeOrder.flatMap(({ action, failures }) =>
+              failures.map((failure) => `${action}: ${failure}`)
+            )
+        )
+      );
     } else if (outcome.status === 'rejected') {
       results.push({
         id: suite.id,

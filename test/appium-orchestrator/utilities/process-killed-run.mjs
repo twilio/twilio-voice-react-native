@@ -29,6 +29,9 @@ import { safelySettlePromise } from './safely-settle-promise.mjs';
 
 const SUITE_ID = 'process-killed-test';
 
+/** How many device log lines the UiAutomator2 and XCUITest drivers keep. */
+const DRIVER_LOG_BUFFER_LINES = 10000;
+
 /** How long the push may take to show the system call UI. */
 const CALL_UI_TIMEOUT_MS =
   parseInt(process.env.PROCESS_KILLED_CALL_UI_TIMEOUT_MS || '', 10) || 60000;
@@ -66,12 +69,12 @@ export function createProcessKilledRun() {
 
 /**
  * @template T
- * @param {ProcessKilledRun} run
+ * @param {{ timing: Record<string, number> }} run
  * @param {string} name
  * @param {() => Promise<T>} step
  * @returns {Promise<T>}
  */
-async function timed(run, name, step) {
+export async function timed(run, name, step) {
   const started = Date.now();
   try {
     return await step();
@@ -89,7 +92,7 @@ async function timed(run, name, step) {
  * @param {() => Promise<T>} step
  * @returns {Promise<T>}
  */
-async function inStage(stage, step) {
+export async function inStage(stage, step) {
   try {
     return await step();
   } catch (error) {
@@ -102,20 +105,27 @@ async function inStage(stage, step) {
 
 /**
  * @param {TestOrchestratorSetup['driver']} driver
- * @param {ProcessKilledRun} run
+ * @param {{ logLines: string[], logReadFailures: number, stopSyslogStream?: unknown }} run
+ * @param {string} [suiteId] Names the suite in the console line.
  */
-async function collectDeviceLog(driver, run) {
+export async function collectDeviceLog(driver, run, suiteId = SUITE_ID) {
   if (run.stopSyslogStream) {
     return;
   }
   const result = await safelySettlePromise(readDeviceLog(driver));
-  if (result.status === 'resolved') {
-    run.logLines.push(...result.value);
+  // A failed read and a read that filled the driver buffer, which may have
+  // dropped older lines, are both counted. A missing log line is then never
+  // read as a missing push.
+  if (result.status === 'rejected') {
+    run.logReadFailures += 1;
+    console.log(`${suiteId}: could not read the device log: ${String(result.error)}`);
     return;
   }
-  // Counted so that a missing log is never read as a missing push.
-  run.logReadFailures += 1;
-  console.log(`${SUITE_ID}: could not read the device log: ${String(result.error)}`);
+  run.logLines.push(...result.value);
+  if (result.value.length >= DRIVER_LOG_BUFFER_LINES) {
+    run.logReadFailures += 1;
+    console.log(`${suiteId}: the device log read filled the driver buffer, so older lines may be missing`);
+  }
 }
 
 /**

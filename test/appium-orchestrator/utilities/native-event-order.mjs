@@ -78,16 +78,17 @@ export const IOS_FORBIDDEN = [
 const IOS_JS_START = /Running "main"/;
 
 /**
- * @param {'android' | 'ios'} platform
+ * Checks that each marker appears after the marker before it, that a `once`
+ * marker appears once, and that no forbidden line appears.
+ *
  * @param {string[]} lines The device log lines after the drain, oldest first.
  * @param {string} callSid The call that this run placed. A marker that carries
  * a call SID only matches a line for this call.
- * @returns {NativeEventOrder}
+ * @param {Marker[]} markers
+ * @param {Forbidden[]} forbidden
+ * @returns {Omit<NativeEventOrder, 'jsStart'>}
  */
-export function checkNativeEventOrder(platform, lines, callSid) {
-  const markers = platform === 'android' ? ANDROID_MARKERS : IOS_MARKERS;
-  const forbidden = platform === 'android' ? ANDROID_FORBIDDEN : IOS_FORBIDDEN;
-
+export function checkMarkerOrder(lines, callSid, markers, forbidden) {
   /** @type {string[]} */
   const failures = [];
   /** @type {Record<string, number | null>} */
@@ -130,6 +131,23 @@ export function checkNativeEventOrder(platform, lines, callSid) {
     }
   }
 
+  return { ok: failures.length === 0, failures, positions };
+}
+
+/**
+ * @param {'android' | 'ios'} platform
+ * @param {string[]} lines The device log lines after the drain, oldest first.
+ * @param {string} callSid The call that this run placed.
+ * @returns {NativeEventOrder}
+ */
+export function checkNativeEventOrder(platform, lines, callSid) {
+  const { failures, positions } = checkMarkerOrder(
+    lines,
+    callSid,
+    platform === 'android' ? ANDROID_MARKERS : IOS_MARKERS,
+    platform === 'android' ? ANDROID_FORBIDDEN : IOS_FORBIDDEN
+  );
+
   const killAt = positions.kill ?? -1;
   const jsStartPattern = platform === 'android' ? ANDROID_JS_START : IOS_JS_START;
   const jsStartIndex = lines.findIndex((line, i) => i > killAt && jsStartPattern.test(line));
@@ -151,7 +169,7 @@ export function checkNativeEventOrder(platform, lines, callSid) {
  * suite failure. Observed runs show the CallKit report. The push daemon line is
  * not yet seen in a run.
  */
-const IOS_PUSH_SEEN =
+export const IOS_PUSH_SEEN =
   /Incoming call successfully reported\.|Failed to report incoming call|Received message for enabled topic '[^']*\.voip'/;
 
 /**

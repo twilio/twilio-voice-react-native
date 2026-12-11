@@ -5,6 +5,7 @@
     "incoming-call-test-basic-ci": "CI cannot place incoming calls to the harness yet.",
     "turbomodule-incoming-test": "CI cannot place incoming calls to the harness yet.",
     "process-killed-test": "CI cannot place incoming calls to the harness yet.",
+    "backgrounded-call-test": "CI cannot place incoming calls to the harness yet.",
     "ice-test": "the valid-* variants skip because no TURN credentials are bundled at build time."
   },
   "android": {

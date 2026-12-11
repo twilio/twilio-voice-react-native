@@ -3,7 +3,8 @@
 'use strict';
 
 /**
- * Why a `process-killed-test` run did not pass, written into the run's result.
+ * Why a `process-killed-test` or `backgrounded-call-test` run did not pass,
+ * written into the run's result.
  *
  * An environment reason means the device or the push service failed, not the
  * SDK. A series of local runs replaces such a run with a fresh one, and CI can
@@ -11,7 +12,7 @@
  */
 
 /**
- * @typedef {'kill' | 'place-call' | 'call-ui' | 'relaunch' | 'resume'} Stage
+ * @typedef {'kill' | 'background' | 'place-call' | 'call-ui' | 'relaunch' | 'resume' | 'foreground'} Stage
  */
 
 export const ENVIRONMENT_REASONS = [
@@ -41,12 +42,21 @@ export class StageError extends Error {
  */
 export const NEW_PROCESS_BEFORE_PUSH = 'a new process appeared before the push';
 
+/**
+ * The message that `foregroundApp` uses when the boot id changed while the app
+ * was in the background. The process died, so the run did not test a
+ * backgrounded app.
+ */
+export const PROCESS_RESTARTED = 'the process restarted while in the background';
+
 /** @type {Partial<Record<Stage, string>>} */
 const STAGE_REASONS = {
   kill: 'kill-not-landed',
+  background: 'not-backgrounded',
   'place-call': 'place-call-failed',
   relaunch: 'no-relaunch',
   resume: 'resume-failed',
+  foreground: 'no-foreground',
 };
 
 /**
@@ -54,7 +64,7 @@ const STAGE_REASONS = {
  *   error?: unknown,
  *   harnessStatus?: string,
  *   harnessDetail?: string,
- *   order?: { ok: boolean },
+ *   order?: { ok: boolean } | Array<{ ok: boolean }>,
  *   pushEvidence?: import('./native-event-order.mjs').PushEvidence,
  *   stoppedState?: string,
  * }} input
@@ -69,6 +79,9 @@ export function classifyRunReason({ error, harnessStatus, harnessDetail, order, 
   if (error instanceof StageError) {
     if (error.stage === 'kill' && error.message.includes(NEW_PROCESS_BEFORE_PUSH)) {
       return 'env:not-cold-start';
+    }
+    if (error.stage === 'foreground' && error.message.includes(PROCESS_RESTARTED)) {
+      return 'process-restarted';
     }
     if (error.stage === 'call-ui') {
       // `env:no-push` needs proof that the push never came. A crash or a
@@ -90,7 +103,9 @@ export function classifyRunReason({ error, harnessStatus, harnessDetail, order, 
   if (harnessStatus !== 'success') {
     return 'suite-failure';
   }
-  if (order && !order.ok) {
+  // `backgrounded-call-test` checks the order of each of its calls.
+  const orders = order === undefined ? [] : Array.isArray(order) ? order : [order];
+  if (orders.some((o) => !o.ok)) {
     return 'order';
   }
   return null;
