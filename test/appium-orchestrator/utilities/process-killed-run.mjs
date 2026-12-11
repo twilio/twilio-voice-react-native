@@ -10,7 +10,7 @@ import { join } from 'node:path';
  */
 import { LONG_SAY_LOOP } from './call-placement.mjs';
 import { appIdOf, startSuite, waitForNewBootId } from './harness-ui.mjs';
-import { checkNativeEventOrder, isIosOrderLine, pushSeen } from './native-event-order.mjs';
+import { checkNativeEventOrder, isIosOrderLine, pushEvidence } from './native-event-order.mjs';
 import {
   androidStoppedState,
   answerFromSystemUi,
@@ -51,7 +51,8 @@ const NEW_PROCESS_SETTLE_MS = 3000;
  *   timing: Record<string, number>,
  *   logLines: string[],
  *   callSid?: string,
- *   pushSeen?: boolean,
+ *   pushEvidence?: import('./native-event-order.mjs').PushEvidence,
+ *   logReadFailures: number,
  *   stoppedState?: string,
  *   stopSyslogStream?: () => Promise<number>,
  *   error?: unknown,
@@ -60,7 +61,7 @@ const NEW_PROCESS_SETTLE_MS = 3000;
 
 /** @returns {ProcessKilledRun} */
 export function createProcessKilledRun() {
-  return { startedAt: Date.now(), timing: {}, logLines: [] };
+  return { startedAt: Date.now(), timing: {}, logLines: [], logReadFailures: 0 };
 }
 
 /**
@@ -110,7 +111,11 @@ async function collectDeviceLog(driver, run) {
   const result = await safelySettlePromise(readDeviceLog(driver));
   if (result.status === 'resolved') {
     run.logLines.push(...result.value);
+    return;
   }
+  // Counted so that a missing log is never read as a missing push.
+  run.logReadFailures += 1;
+  console.log(`${SUITE_ID}: could not read the device log: ${String(result.error)}`);
 }
 
 /**
@@ -179,7 +184,11 @@ export async function killAndAnswerIncomingCall(setup, run, sequence) {
       await timed(run, 'callUi', () => answerFromSystemUi(driver, CALL_UI_TIMEOUT_MS));
     } catch (error) {
       await collectDeviceLog(driver, run);
-      run.pushSeen = pushSeen(platform, run.logLines, run.callSid);
+      run.pushEvidence = pushEvidence(platform, run.logLines, {
+        callSid: run.callSid,
+        appId,
+        logReadFailures: run.logReadFailures,
+      });
       throw error;
     }
     await collectDeviceLog(driver, run);
@@ -235,7 +244,7 @@ export async function finishProcessKilledRun(setup, run, { harnessStatus, harnes
     harnessStatus,
     harnessDetail,
     order,
-    pushSeen: run.pushSeen,
+    pushEvidence: run.pushEvidence,
     stoppedState: run.stoppedState,
   });
 
@@ -266,6 +275,8 @@ export async function finishProcessKilledRun(setup, run, { harnessStatus, harnes
     reason,
     callSid: run.callSid ?? null,
     stoppedState: run.stoppedState ?? null,
+    pushEvidence: run.pushEvidence ?? null,
+    logReadFailures: run.logReadFailures,
     timing: run.timing,
     nativeOrder: order ?? null,
     endCall: endCall ?? null,

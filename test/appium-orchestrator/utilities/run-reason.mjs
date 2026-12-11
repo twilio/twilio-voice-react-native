@@ -55,12 +55,12 @@ const STAGE_REASONS = {
  *   harnessStatus?: string,
  *   harnessDetail?: string,
  *   order?: { ok: boolean },
- *   pushSeen?: boolean,
+ *   pushEvidence?: import('./native-event-order.mjs').PushEvidence,
  *   stoppedState?: string,
  * }} input
  * @returns {string | null} `null` when the run passed.
  */
-export function classifyRunReason({ error, harnessStatus, harnessDetail, order, pushSeen, stoppedState }) {
+export function classifyRunReason({ error, harnessStatus, harnessDetail, order, pushEvidence, stoppedState }) {
   // FCM does not deliver to a stopped package, so a stopped package explains
   // any later failure.
   if (stoppedState === 'true') {
@@ -71,7 +71,12 @@ export function classifyRunReason({ error, harnessStatus, harnessDetail, order, 
       return 'env:not-cold-start';
     }
     if (error.stage === 'call-ui') {
-      return pushSeen ? 'no-call-ui' : 'env:no-push';
+      // `env:no-push` needs proof that the push never came. A crash or a
+      // dropped invite in the push path also leaves no push line.
+      if (pushEvidence === 'arrived') {
+        return 'no-call-ui';
+      }
+      return pushEvidence === 'not-arrived' ? 'env:no-push' : 'no-call-ui-push-unknown';
     }
     return STAGE_REASONS[error.stage] ?? 'unexpected';
   }

@@ -156,8 +156,8 @@ const IOS_PUSH_SEEN =
 
 /**
  * Whether an iOS syslog line can matter to `checkNativeEventOrder` or
- * `pushSeen`. The iOS syslog stream keeps only these lines, because the whole
- * stream is too large to hold for a run.
+ * `pushEvidence`. The iOS syslog stream keeps only these lines, because the
+ * whole stream is too large to hold for a run.
  *
  * @param {string} line
  */
@@ -167,18 +167,54 @@ export function isIosOrderLine(line) {
 }
 
 /**
- * Whether the device log shows that the push for `callSid` arrived. Tells a
- * push that never came (an environment failure) from a push that showed no
- * call UI (a suite failure).
+ * What the device log shows about the push for one run.
+ *
+ * - `arrived`: the log shows the push reached the device.
+ * - `not-arrived`: a complete log shows the push never reached the device.
+ * - `unknown`: neither. A missing push line alone is not proof of a missing
+ *   push, because a crash or a dropped invite in the push path also leaves no
+ *   push line.
+ *
+ * @typedef {'arrived' | 'not-arrived' | 'unknown'} PushEvidence
+ */
+
+/**
+ * Tells a push that never came (an environment failure) from a push that
+ * showed no call UI (a suite failure).
+ *
+ * On Android, `ActivityManager` logs every process start. A start by the FCM
+ * receiver after the kill means the push arrived. A complete log with no start
+ * of the app after the kill means the push did not arrive. On iOS no verified
+ * line proves a missing push, so iOS never returns `not-arrived`.
  *
  * @param {'android' | 'ios'} platform
  * @param {string[]} lines
- * @param {string} callSid
+ * @param {{ callSid: string, appId: string, logReadFailures: number }} options
+ * @returns {PushEvidence}
  */
-export function pushSeen(platform, lines, callSid) {
-  if (platform === 'android') {
-    const push = ANDROID_MARKERS.find((marker) => marker.name === 'push');
-    return lines.some((line) => push?.pattern.test(line) && line.includes(callSid));
+export function pushEvidence(platform, lines, { callSid, appId, logReadFailures }) {
+  if (platform === 'ios') {
+    return lines.some((line) => IOS_PUSH_SEEN.test(line)) ? 'arrived' : 'unknown';
   }
-  return lines.some((line) => IOS_PUSH_SEEN.test(line));
+
+  const push = ANDROID_MARKERS.find((marker) => marker.name === 'push');
+  if (lines.some((line) => push?.pattern.test(line) && line.includes(callSid))) {
+    return 'arrived';
+  }
+
+  const kill = ANDROID_MARKERS.find((marker) => marker.name === 'kill');
+  const killIndex = lines.findIndex((line) => kill?.pattern.test(line));
+  if (killIndex === -1) {
+    return 'unknown';
+  }
+  const appStarts = lines
+    .slice(killIndex + 1)
+    .filter((line) => line.includes('ActivityManager: Start proc') && line.includes(`:${appId}/`));
+  if (appStarts.some((line) => line.includes('FirebaseInstanceIdReceiver'))) {
+    return 'arrived';
+  }
+  if (logReadFailures > 0 || appStarts.length > 0) {
+    return 'unknown';
+  }
+  return 'not-arrived';
 }

@@ -250,11 +250,12 @@ export const useProcessKilledTest: UseTestSuite = (
   orchestrator,
 ) => {
   const runtime1 = React.useCallback(async () => {
-    // Not a step, because `runStep` reports `blocked` only for the FCM errors.
+    // A missing module is a harness build problem, such as a stale build or
+    // broken autolinking, so the run fails instead of reporting blocked.
     if (KillOwnProcess === null) {
       const results: StepResult[] = [{
         step: 'require-kill-module',
-        outcome: 'blocked',
+        outcome: 'failed',
         note: 'the KillOwnProcess module is not linked',
       }];
       setTestStatus(statusFromSummary(summarizeResults(results, log)));
