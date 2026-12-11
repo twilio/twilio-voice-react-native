@@ -12,13 +12,23 @@ export type UseTestSuite = (
   setTestStatus: (testStatus: TestStatus) => void,
   orchestrator: Orchestrator,
 ) => {
-  perform: () => Promise<void>;
+  /**
+   * `args` are the `:`-separated parts of the suite id after the suite name.
+   * Only `process-killed-test` reads them.
+   */
+  perform: (args: string[]) => Promise<void>;
 }
 
 /**
  * An action the harness cannot take on its own, so it asks the orchestrator.
+ *
+ * `kill-and-answer-incoming-call` asks the driver to press home, which fires
+ * the armed kill, place an incoming call, answer it from the system UI,
+ * relaunch the harness and type `process-killed-test:resume:<n>:<callSid>`.
  */
-export type OrchestratorCommand = 'place-incoming-call';
+export type OrchestratorCommand =
+  | 'place-incoming-call'
+  | 'kill-and-answer-incoming-call';
 
 /**
  * Asks the orchestrator to act while a suite runs.
@@ -29,9 +39,13 @@ export type OrchestratorCommand = 'place-incoming-call';
  * orchestrator polls the element every 2 seconds and acts on the latest
  * command when `n` has gone up. So the orchestrator acts on only the last of
  * several commands sent within one poll.
+ *
+ * `continueAfter` sets the sequence number that the next command follows. A
+ * resumed suite calls it so that the numbering continues across a kill.
  */
 export type Orchestrator = {
   send: (command: OrchestratorCommand) => void;
+  continueAfter: (sequence: number) => void;
 };
 
 export type TestStatus =

@@ -301,6 +301,15 @@ export const setupTestOrchestrator = async (env) => {
         env.PLATFORM === 'android'
           ? driver.$('//*[@resource-id="text_orchestratorCommand"]')
           : driver.$('~text_orchestratorCommand'),
+
+      /**
+       * A random id that is new in every JavaScript runtime of the harness.
+       * Same selector rules as the status above.
+       */
+      bootId:
+        env.PLATFORM === 'android'
+          ? driver.$('//*[@resource-id="text_bootId"]')
+          : driver.$('~text_bootId'),
     },
   };
 
