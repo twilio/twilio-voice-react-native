@@ -1,5 +1,3 @@
-import { requireOptionalNativeModule } from 'expo';
-
 type KillOwnProcessModule = {
   /**
    * Kills the harness process `graceMs` milliseconds after the app enters the
@@ -16,6 +14,12 @@ type KillOwnProcessModule = {
 
 /**
  * `null` when the app does not link the native module.
+ *
+ * Read from the `expo.modules` global instead of through `expo`'s
+ * `requireOptionalNativeModule`. The bare test app bundles the harness and has
+ * no `expo` package, so an import from `expo` breaks the bare bundle. The bare
+ * test app has no `expo` global either, so `KillOwnProcess` is `null` there.
  */
-export const KillOwnProcess =
-  requireOptionalNativeModule<KillOwnProcessModule>('KillOwnProcess');
+export const KillOwnProcess: KillOwnProcessModule | null =
+  (globalThis as { expo?: { modules?: Record<string, unknown> } }).expo
+    ?.modules?.KillOwnProcess as KillOwnProcessModule | undefined ?? null;
