@@ -99,7 +99,7 @@ export const onInvite = (
   );
 };
 
-const offInvite = (
+export const offInvite = (
   callInvite: CallInvite,
   eventName: CallInvite.Event,
   listener: LooseListener,

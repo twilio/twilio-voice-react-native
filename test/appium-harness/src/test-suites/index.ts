@@ -25,10 +25,17 @@ export type UseTestSuite = (
  * `kill-and-answer-incoming-call` asks the driver to press home, which fires
  * the armed kill, place an incoming call, answer it from the system UI,
  * relaunch the harness and type `process-killed-test:resume:<n>:<callSid>`.
+ *
+ * `background-and-answer-incoming-call` and
+ * `background-and-decline-incoming-call` ask the driver to send the harness to
+ * the background, place an incoming call, answer or decline it from the system
+ * UI, and bring the same harness process back to the foreground.
  */
 export type OrchestratorCommand =
   | 'place-incoming-call'
-  | 'kill-and-answer-incoming-call';
+  | 'kill-and-answer-incoming-call'
+  | 'background-and-answer-incoming-call'
+  | 'background-and-decline-incoming-call';
 
 /**
  * Asks the orchestrator to act while a suite runs.

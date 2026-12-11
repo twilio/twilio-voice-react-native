@@ -3,6 +3,7 @@ import { Button, Platform, Text, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useVoice } from '../hooks/useVoice';
 import { useLogging } from '../hooks/useLogging';
+import { useBackgroundedCallTest } from '../test-suites/backgrounded-call';
 import { useCallControlsTest } from '../test-suites/call-controls';
 import { useCallMessageTest } from '../test-suites/call-message';
 import { useConnectOptionsTest } from '../test-suites/connect-options';
@@ -36,6 +37,7 @@ type TEST_SUITE_ID =
   | 'incoming-call-test-basic-ci'
   | 'incoming-call-test-manual'
   | 'process-killed-test'
+  | 'backgrounded-call-test'
   | 'call-controls-test'
   | 'call-message-test'
   | 'preflight-test'
@@ -140,6 +142,8 @@ export const Application = () => {
     useTurboModuleIncomingTest(token, voice, logging, setTestStatus, orchestrator);
   const processKilledTest =
     useProcessKilledTest(token, voice, logging, setTestStatus, orchestrator);
+  const backgroundedCallTest =
+    useBackgroundedCallTest(token, voice, logging, setTestStatus, orchestrator);
 
   const performTest = React.useCallback(() => {
     if (testStatus !== 'not-started') {
@@ -162,6 +166,7 @@ export const Application = () => {
     const suites: Record<TEST_SUITE_ID, (args: string[]) => Promise<void>> = {
       'incoming-call-test-basic-ci': incomingCallBasicCiTest.perform,
       'process-killed-test': processKilledTest.perform,
+      'backgrounded-call-test': backgroundedCallTest.perform,
       'incoming-call-test-manual': incomingCallManualTest.perform,
       'call-controls-test': callControlsTest.perform,
       'call-message-test': callMessageTest.perform,
@@ -231,6 +236,7 @@ export const Application = () => {
     turboModuleTest.perform,
     turboModuleIncomingTest.perform,
     processKilledTest.perform,
+    backgroundedCallTest.perform,
     logging.log,
     setTestStatus,
     testSuiteId,
