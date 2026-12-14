@@ -117,9 +117,23 @@ function pinPostcss() {
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 }
 
+/**
+ * npm nests `expo-asset` under `node_modules/expo` in an Expo 52 app, and the
+ * Expo 52 Metro config only resolves `expo-asset` from the project root. A
+ * direct dependency puts `expo-asset` at the root. The range is the one that
+ * `expo` 52 declares.
+ */
+function addExpoAssetDependency() {
+  const pkgPath = join(appDir, 'package.json');
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  pkg.dependencies['expo-asset'] = '~11.0.5';
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
+}
+
 function configure() {
   addTarballDependency(appDir, args.tarball);
   pinPostcss();
+  if (major === 52) addExpoAssetDependency();
   writeGoogleServices(join(appDir, 'google-services.json'));
 
   const appJsonPath = join(appDir, 'app.json');
