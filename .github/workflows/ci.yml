@@ -4,9 +4,9 @@ on:
   push:
     branches: [main, 'feature/*']
   pull_request:
-  # Dispatched by hand on a release/* branch before Release runs. The verify-ci
-  # job in release.yml requires a passing dispatched run on the published
-  # commit. Prepare Release pushes with GITHUB_TOKEN, which starts no push run.
+  # Prepare Release dispatches CI on the release/* branch that Prepare Release
+  # pushes. The verify-ci job in release.yml requires a passing dispatched run
+  # on the published commit. A dispatch by hand works the same way.
   workflow_dispatch:
 
 # No default permissions; each job below declares exactly what it needs.

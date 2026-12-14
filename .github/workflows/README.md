@@ -36,10 +36,11 @@ A job that calls the RN Service needs `permissions: id-token: write`.
 Release publishes only a commit that already passed CI. The steps are:
 
 1. Run Prepare Release. Prepare Release pushes a `release/<version>` branch
-   whose head is the built commit.
-2. Dispatch CI on that `release/<version>` branch and wait for the CI run to
-   pass. Prepare Release pushes with `GITHUB_TOKEN`, which starts no push run,
-   so CI must be dispatched by hand.
+   whose head is the built commit. Then the `dispatch-ci` job dispatches CI on
+   that branch. The `GITHUB_TOKEN` push starts no push run, so the dispatch is
+   what starts CI.
+2. Wait for that CI run to pass. If the dispatch failed, dispatch CI on the
+   `release/<version>` branch by hand.
 3. Dispatch Release on the same branch.
 
 The `verify-ci` job in `release.yml` fails unless a dispatched CI run passed

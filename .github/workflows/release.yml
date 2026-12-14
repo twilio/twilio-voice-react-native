@@ -5,10 +5,15 @@ name: Release
 # dropdown): the branch head is what gets published, so GITHUB_SHA and the npm
 # provenance both point at the right commit.
 #
-# Release runs no tests itself. Dispatch CI on the same release branch first
-# and wait for the CI run to pass. The verify-ci job fails, and nothing is
+# Release runs no tests itself. Prepare Release dispatches CI on the release
+# branch. Wait for that CI run to pass. The verify-ci job fails, and nothing is
 # published, unless a dispatched CI run passed e2e-required on GITHUB_SHA. A
 # dry run goes through the same gate.
+#
+# CI rebuilds lib/ from the release commit's source before testing. So the gate
+# proves that the release commit's source passed CI. The gate does not test the
+# committed lib/ that deploy publishes. Prepare Release builds that lib/ with
+# the same `yarn run prepare` step and the same lockfile.
 #
 # The operator declares the dist-tag, whether to move the `latest` git tag, and
 # an optional next dev version - nothing is inferred and nothing is validated.
@@ -95,7 +100,7 @@ jobs:
             fi
           done
 
-          echo "::error::No dispatched CI run passed e2e-required on ${GITHUB_SHA}. Dispatch CI on this branch, wait for the CI run to pass, then rerun Release."
+          echo "::error::No dispatched CI run passed e2e-required on ${GITHUB_SHA}. Wait for the CI run that Prepare Release dispatched, or dispatch CI on this branch, then rerun Release after the CI run passes."
           exit 1
 
   deploy:
