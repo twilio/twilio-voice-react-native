@@ -7,6 +7,7 @@
  * Usage:
  *   node test/scripts/bare-matrix.mjs <templateVersion|latest> <tarball> <workDir>
  *     [--platform android|ios] [--build] [--result <file>]
+ *     [--drop-registry-token]
  *
  * The first argument is an `@react-native-community/template` version, and
  * `latest` resolves to the newest stable one. The app gets the React Native
@@ -15,7 +16,9 @@
  * Native 0.86.2.
  *
  * Without --build it stops after the install. With --build it also builds the
- * release app and runs the package check on it.
+ * release app and runs the package check on it. CI passes
+ * --drop-registry-token, which edits the home npm and yarn config, so do not
+ * pass it locally.
  *
  * The Android setup follows `docs/getting-started-android-kotlin.md`: the
  * Google Services Gradle plugin and a `google-services.json`. The app also
@@ -32,6 +35,7 @@ import { buildIosRelease, pinsBrokenFmt } from './compat/ios.mjs';
 import {
   APP_PACKAGE,
   addTarballDependency,
+  dropRegistryToken,
   installedVersion,
   newestVersion,
   parseArgs,
@@ -41,7 +45,7 @@ import {
 } from './compat/lib.mjs';
 
 const args = parseArgs(
-  'bare-matrix.mjs <templateVersion|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
+  'bare-matrix.mjs <templateVersion|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>] [--drop-registry-token]'
 );
 
 const APP_NAME = 'BareMatrix';
@@ -175,6 +179,9 @@ await runCell(result, args.resultFile, async (stage) => {
     await run('npm', ['install', '--no-audit', '--no-fund'], { cwd: appDir });
     result.reactNative = installedVersion(appDir, 'react-native');
   });
+  if (args.dropRegistryToken) {
+    await stage('drop-registry-token', dropRegistryToken);
+  }
 
   if (!args.build) {
     result.buildType = 'none';

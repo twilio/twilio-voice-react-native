@@ -15,8 +15,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Lets another workflow, such as a release workflow, run this one as a job.
-  workflow_call:
+  # Do not add `workflow_call`. The cells install unpinned packages in a job
+  # with `id-token: write`, so a malicious package could mint OIDC tokens.
+  # Under `workflow_call`, those tokens name the caller in `workflow_ref`, and
+  # a service that trusts the caller, such as npm trusted publishing for
+  # release.yml, may accept them.
   # Nightly at 09:00 UTC. GitHub only runs the schedule from the workflow file
   # on the default branch, against the newest commit there.
   schedule:
@@ -154,9 +157,17 @@ jobs:
           path: ${{ runner.temp }}/sdk-tarball
 
       - name: Build the app
+        id: build
         env:
           TARGET: ${{ matrix.target }}
         run: test/scripts/compat/run-cell.sh android "$TARGET"
+
+      - name: Write a result line if the cell wrote none
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: test/scripts/compat/fallback-result.sh android "$TARGET" "$BUILD_OUTCOME"
 
       - name: Upload the result line
         if: always()
@@ -222,9 +233,17 @@ jobs:
           path: ${{ runner.temp }}/sdk-tarball
 
       - name: Build the app
+        id: build
         env:
           TARGET: ${{ matrix.target }}
         run: test/scripts/compat/run-cell.sh ios "$TARGET"
+
+      - name: Write a result line if the cell wrote none
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: test/scripts/compat/fallback-result.sh ios "$TARGET" "$BUILD_OUTCOME"
 
       - name: Upload the result line
         if: always()
@@ -242,8 +261,8 @@ jobs:
           rm -rf "${RUNNER_TEMP}/compat"
 
   # Collects every cell's result line into one table in the job summary and
-  # one JSON artifact. A cell that timed out or was cancelled writes no line,
-  # so the table leaves it out and the line count comes up short.
+  # one JSON artifact. Every cell writes a line, through the fallback step if
+  # needed, so a missing cell means its runner was lost or its checkout failed.
   report:
     needs: [pack, android, ios]
     if: ${{ !cancelled() && needs.pack.result == 'success' }}

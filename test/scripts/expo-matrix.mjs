@@ -12,12 +12,15 @@
  * Usage:
  *   node test/scripts/expo-matrix.mjs <expoMajor|latest> <tarball> <workDir>
  *     [--platform android|ios] [--build] [--result <file>]
+ *     [--drop-registry-token]
  *
  * Without --build it stops after the plugin assertions, which is the fast
  * signal for whether the plugin's mods applied. With --build it also builds
  * the release app and runs the package check on it. The platform defaults to
  * android. The result line is printed on stdout and, with --result, written to
- * <file>. See compat/lib.mjs for the result line.
+ * <file>. See compat/lib.mjs for the result line. CI passes
+ * --drop-registry-token, which edits the home npm and yarn config, so do not
+ * pass it locally.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -30,6 +33,7 @@ import {
   APP_PACKAGE,
   REPO_ROOT,
   addTarballDependency,
+  dropRegistryToken,
   installedVersion,
   newestVersion,
   parseArgs,
@@ -39,7 +43,7 @@ import {
 } from './compat/lib.mjs';
 
 const args = parseArgs(
-  'expo-matrix.mjs <expoMajor|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
+  'expo-matrix.mjs <expoMajor|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>] [--drop-registry-token]'
 );
 // `latest` resolves to the newest stable Expo major in the scaffold stage, so
 // a registry failure still produces a result line.
@@ -293,6 +297,9 @@ await runCell(result, args.resultFile, async (stage) => {
     result.reactNative = installedVersion(appDir, 'react-native');
   });
   await stage('prebuild', prebuild);
+  if (args.dropRegistryToken) {
+    await stage('drop-registry-token', dropRegistryToken);
+  }
   await stage('plugin-assertions', assertPluginApplied);
 
   if (!args.build) {

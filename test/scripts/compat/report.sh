@@ -20,7 +20,6 @@ echo "## Compatibility matrix"
 echo
 echo "| Target | Platform | Expo | React Native | Result | Failed stage | Cause | Seconds |"
 echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
-jq -r '.[] | "| \(.target) | \(.platform) | \(.expo // "-") | \(.reactNative // "-") | \(.result) | \(.failure.stage // "-") | \(.failure.cause // "-") | \(.seconds) |"' "$2"
+jq -r '.[] | "| \(.target) | \(.platform) | \(.expo // "-") | \(.reactNative // "-") | \(.result) | \(.failure.stage // "-") | \(.failure.cause // "-") | \(.seconds // "-") |"' "$2"
 echo
-# A cell that timed out or was cancelled writes no result line.
-echo "$(jq length "$2") cells wrote a result line. A missing cell timed out or was cancelled."
+echo "$(jq length "$2") cells wrote a result line. A missing cell lost its runner or failed its checkout."

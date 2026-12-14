@@ -9,7 +9,8 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,16 +27,23 @@ const PLATFORMS = ['android', 'ios'];
 
 /**
  * Parse the arguments that both matrix scripts share:
- * `<target> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]`.
+ * `<target> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>] [--drop-registry-token]`.
  */
 export function parseArgs(usage) {
   const positional = [];
-  const opts = { platform: 'android', build: false, resultFile: undefined };
+  const opts = {
+    platform: 'android',
+    build: false,
+    resultFile: undefined,
+    dropRegistryToken: false,
+  };
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--build') {
       opts.build = true;
+    } else if (arg === '--drop-registry-token') {
+      opts.dropRegistryToken = true;
     } else if (arg === '--platform') {
       opts.platform = argv[++i];
     } else if (arg === '--result') {
@@ -143,6 +151,27 @@ export function newestVersion(pkg, prefix = '') {
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
   });
   return versions[versions.length - 1];
+}
+
+/**
+ * Removes the Artifactory token lines from `~/.npmrc` and `~/.yarnrc.yml`
+ * after a cell's last package download, because the build that follows runs
+ * code from unpinned packages. The registry lines stay, so a later download
+ * fails instead of falling back to the public registry.
+ */
+export function dropRegistryToken() {
+  const tokenLines = [
+    ['.npmrc', /:_authToken=/],
+    ['.yarnrc.yml', /^npm(AuthToken|AlwaysAuth):/],
+  ];
+  for (const [file, pattern] of tokenLines) {
+    const path = join(homedir(), file);
+    if (!existsSync(path)) continue;
+    const kept = readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((line) => !pattern.test(line));
+    writeFileSync(path, kept.join('\n'));
+  }
 }
 
 export function installedVersion(appDir, pkg) {
