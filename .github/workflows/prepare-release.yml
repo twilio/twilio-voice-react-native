@@ -160,3 +160,25 @@ jobs:
           git push --atomic origin \
             "release/${RELEASE_VERSION}" \
             "refs/tags/${RELEASE_VERSION}"
+
+  # Starts CI on the release branch, because the GITHUB_TOKEN push above starts
+  # no push run. The verify-ci job in release.yml requires that CI run to pass.
+  # A separate job keeps actions: write away from contents: write and from the
+  # downloaded release tree. Only gh runs while the actions: write token exists.
+  dispatch-ci:
+    needs: create-release-branch
+    runs-on: ubuntu-x64
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch CI on the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+
+          gh workflow run ci.yml --ref "release/${RELEASE_VERSION}"
+          echo "::notice::Dispatched CI on release/${RELEASE_VERSION}. Wait for the CI run to pass before running Release."
