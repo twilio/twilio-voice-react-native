@@ -1,7 +1,24 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { REPO_ROOT, run } from './lib.mjs';
+
+/**
+ * fmt 11.0.2 does not compile as C++20 under Xcode 26.4 and later. React
+ * Native 0.76 to 0.81 pin fmt 11.0.2. This is a React Native and Xcode
+ * problem, not an SDK problem, so a matrix app whose installed React Native
+ * pins fmt 11.0.2 builds fmt as C++17, the same fix as `test/expo`.
+ */
+export function pinsBrokenFmt(appDir) {
+  const podspec = join(
+    appDir,
+    'node_modules/react-native/third-party-podspecs/fmt.podspec'
+  );
+  return (
+    existsSync(podspec) &&
+    /spec\.version\s*=\s*["']11\.0\.2["']/.test(readFileSync(podspec, 'utf8'))
+  );
+}
 
 /**
  * The Xcode project name, which is also the workspace, scheme and product

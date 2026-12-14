@@ -10,7 +10,7 @@
  * once passed unnoticed in this repository's own dev setup.
  *
  * Usage:
- *   node test/scripts/expo-matrix.mjs <expoMajor> <tarball> <workDir>
+ *   node test/scripts/expo-matrix.mjs <expoMajor|latest> <tarball> <workDir>
  *     [--platform android|ios] [--build] [--result <file>]
  *
  * Without --build it stops after the plugin assertions, which is the fast
@@ -25,7 +25,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from 'node:path';
 
 import { buildAndroidRelease } from './compat/android.mjs';
-import { buildIosRelease, iosAppName } from './compat/ios.mjs';
+import { buildIosRelease, iosAppName, pinsBrokenFmt } from './compat/ios.mjs';
 import {
   APP_PACKAGE,
   REPO_ROOT,
@@ -39,40 +39,17 @@ import {
 } from './compat/lib.mjs';
 
 const args = parseArgs(
-  'expo-matrix.mjs <expoMajor> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
+  'expo-matrix.mjs <expoMajor|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
 );
-const major = Number(args.target);
-if (!Number.isInteger(major)) {
-  console.error(`<expoMajor> must be a number, such as 52, not "${args.target}"`);
+// `latest` resolves to the newest stable Expo major in the scaffold stage, so
+// a registry failure still produces a result line.
+let major = args.target === 'latest' ? null : Number(args.target);
+if (major !== null && !Number.isInteger(major)) {
+  console.error(`<expoMajor> must be a number, such as 52, or latest, not "${args.target}"`);
   process.exit(2);
 }
 
-const appDir = join(args.workDir, `expo${major}-${args.platform}`);
-
-/**
- * Before Expo 55, `expo prebuild` downloads its template with a fetch that
- * sends no Artifactory token, and Artifactory rejects the download. npm sends
- * the token, so npm downloads the template and the prebuild reads the file
- * through `--template`. Expo 55 and later ship the template inside `expo`.
- */
-const downloadsTemplate = major < 55;
-
-/**
- * fmt 11.0.2 does not compile as C++20 under Xcode 26.4 and later. React
- * Native 0.76 to 0.81 pin fmt 11.0.2. This is a React Native and Xcode
- * problem, not an SDK problem, so the matrix app applies the same fix as
- * `test/expo` whenever the installed React Native pins fmt 11.0.2.
- */
-function pinsBrokenFmt() {
-  const podspec = join(
-    appDir,
-    'node_modules/react-native/third-party-podspecs/fmt.podspec'
-  );
-  return (
-    existsSync(podspec) &&
-    /spec\.version\s*=\s*["']11\.0\.2["']/.test(readFileSync(podspec, 'utf8'))
-  );
-}
+const appDir = join(args.workDir, `expo${args.target}-${args.platform}`);
 
 function addFmtCxx17Plugin() {
   // Copied into the app so `expo/config-plugins` resolves from the app.
@@ -91,6 +68,11 @@ function addFmtCxx17Plugin() {
 async function scaffold() {
   rmSync(appDir, { recursive: true, force: true });
   mkdirSync(args.workDir, { recursive: true });
+
+  if (major === null) {
+    major = Number(newestVersion('expo').split('.')[0]);
+  }
+  result.sdk = String(major);
 
   const template = `expo-template-blank-typescript@${newestVersion(
     'expo-template-blank-typescript',
@@ -155,11 +137,15 @@ function configure() {
 }
 
 async function prebuild() {
-  if (args.platform === 'ios' && pinsBrokenFmt()) {
+  if (args.platform === 'ios' && pinsBrokenFmt(appDir)) {
     addFmtCxx17Plugin();
   }
   const prebuildArgs = ['expo', 'prebuild', '--clean', '--platform', args.platform];
-  if (downloadsTemplate) {
+  // Before Expo 55, `expo prebuild` downloads its template with a fetch that
+  // sends no Artifactory token, and Artifactory rejects the download. npm sends
+  // the token, so npm downloads the template and the prebuild reads the file
+  // through `--template`. Expo 55 and later ship the template inside `expo`.
+  if (major < 55) {
     const version = newestVersion('expo-template-bare-minimum', `${major}.`);
     const packed = JSON.parse(
       execFileSync(
@@ -289,9 +275,9 @@ function assertPluginApplied() {
 }
 
 const result = {
-  target: `expo-${major}`,
+  target: `expo-${args.target}`,
   platform: args.platform,
-  sdk: String(major),
+  sdk: major === null ? null : String(major),
   expo: null,
   reactNative: null,
   appPackage: APP_PACKAGE,

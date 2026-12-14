@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds one compatibility matrix cell in CI, from the SDK tarball that the
-# pack job uploads. <target> is `expo-<major>` or `bare`, where `bare` is the
-# newest React Native release.
+# pack job uploads. <target> is `expo-<major|latest>` or `bare-<version>`, where
+# <version> is an `@react-native-community/template` version or `latest`.
 #
 # Writes the cell's result line to
 # $RUNNER_TEMP/compat-result/<platform>-<target>.json, and turns a failure into
@@ -9,7 +9,7 @@
 set -uo pipefail
 
 if [ $# -ne 2 ]; then
-  echo "usage: run-cell.sh <android|ios> <expo-<major>|bare>" >&2
+  echo "usage: run-cell.sh <android|ios> <expo-<major|latest>|bare-<version|latest>>" >&2
   exit 2
 fi
 
@@ -22,10 +22,10 @@ RESULT="${RUNNER_TEMP}/compat-result/${PLATFORM}-${TARGET}.json"
 COMMON=("$TARBALL" "$WORK_DIR" --platform "$PLATFORM" --build --result "$RESULT")
 
 case "$TARGET" in
-  bare) node "${SCRIPTS}/bare-matrix.mjs" latest "${COMMON[@]}" ;;
+  bare-*) node "${SCRIPTS}/bare-matrix.mjs" "${TARGET#bare-}" "${COMMON[@]}" ;;
   expo-*) node "${SCRIPTS}/expo-matrix.mjs" "${TARGET#expo-}" "${COMMON[@]}" ;;
   *)
-    echo "::error::Unknown target ${TARGET}. Use expo-<major> or bare."
+    echo "::error::Unknown target ${TARGET}. Use expo-<major|latest> or bare-<version|latest>."
     exit 2
     ;;
 esac

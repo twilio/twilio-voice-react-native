@@ -1,10 +1,17 @@
 name: Compatibility
 
-# Builds the packed SDK into a fresh app for each supported Expo major and the
-# newest bare React Native template, on Android and iOS. The builds are release
-# builds, and no app is launched. Each cell prints one JSON result line, and
-# the report job collects the lines into one matrix.
+# Builds the packed SDK into a fresh app for each supported Expo major and for
+# bare React Native templates, on Android and iOS. `expo-latest` and
+# `bare-latest` resolve to the newest release, so a new Expo major or React
+# Native release is built without a workflow change. The pinned bare templates
+# are the React Native 0.76 floor of the peer dependency, and 0.83.6.
+# The builds are release builds, and no app is launched. Each cell prints one
+# JSON result line, and the report job collects the lines into one matrix.
 on:
+  # TEMPORARY: proves the workflow before it reaches `main`, because
+  # `workflow_dispatch` and `schedule` only run workflow files on the default
+  # branch. Remove this trigger before merging.
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -85,8 +92,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Keep this list in step with the ios job.
-        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, bare]
+        # Keep this list in step with the ios job. When a new Expo major
+        # ships, add the previous major as `expo-<major>`, because
+        # `expo-latest` moves on to the new major.
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:
@@ -175,7 +184,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep this list in step with the android job.
-        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, bare]
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:

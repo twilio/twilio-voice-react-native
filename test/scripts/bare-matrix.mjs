@@ -20,14 +20,15 @@
  * The Android setup follows `docs/getting-started-android-kotlin.md`: the
  * Google Services Gradle plugin and a `google-services.json`. The app also
  * turns R8 on, because an R8 release build is where missing keep rules show.
- * iOS needs no setup beyond the pod install.
+ * iOS needs no setup beyond the pod install, apart from the fmt fix that
+ * `buildFmtAsCxx17` describes.
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { buildAndroidRelease } from './compat/android.mjs';
-import { buildIosRelease } from './compat/ios.mjs';
+import { buildIosRelease, pinsBrokenFmt } from './compat/ios.mjs';
 import {
   APP_PACKAGE,
   addTarballDependency,
@@ -124,8 +125,35 @@ function configure() {
   writeGoogleServices(join(appDir, 'android/app/google-services.json'));
 }
 
+/**
+ * Sets C++17 on the fmt pod target after `react_native_post_install`, which
+ * sets C++20 on every pod target. This is the Podfile edit that
+ * `test/expo/plugins/withFmtCxx17.js` makes in the Expo apps.
+ */
+function buildFmtAsCxx17() {
+  const podfilePath = join(appDir, 'ios/Podfile');
+  const podfile = readFileSync(podfilePath, 'utf8');
+  const match = podfile.match(/^( *)react_native_post_install\([\s\S]*?^\1\)\n/m);
+  if (!match) {
+    throw new Error(`${podfilePath} has no react_native_post_install call. The template changed.`);
+  }
+  const block = [
+    "installer.pods_project.targets.each do |target|",
+    "  next unless target.name == 'fmt'",
+    '  target.build_configurations.each do |build_config|',
+    "    build_config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'",
+    '  end',
+    'end',
+  ]
+    .map((line) => match[1] + line)
+    .join('\n');
+  const end = match.index + match[0].length;
+  writeFileSync(podfilePath, `${podfile.slice(0, end)}${block}\n${podfile.slice(end)}`);
+  process.stderr.write('  react-native pins fmt 11.0.2, so fmt builds as C++17\n');
+}
+
 const result = {
-  target: 'bare',
+  target: `bare-${args.target}`,
   platform: args.platform,
   sdk: null,
   expo: null,
@@ -153,6 +181,9 @@ await runCell(result, args.resultFile, async (stage) => {
   } else if (args.platform === 'android') {
     result.artifact = await buildAndroidRelease(stage, appDir);
   } else {
+    if (pinsBrokenFmt(appDir)) {
+      await stage('fmt-cxx17', buildFmtAsCxx17);
+    }
     result.artifact = await buildIosRelease(stage, appDir);
   }
 });
