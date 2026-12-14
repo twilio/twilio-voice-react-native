@@ -5,10 +5,15 @@
  * `expo-matrix.mjs`, and it prints the same result line.
  *
  * Usage:
- *   node test/scripts/bare-matrix.mjs <reactNativeVersion|latest> <tarball> <workDir>
+ *   node test/scripts/bare-matrix.mjs <templateVersion|latest> <tarball> <workDir>
  *     [--platform android|ios] [--build] [--result <file>]
  *
- * `latest` resolves to the newest stable React Native version in the registry.
+ * The first argument is an `@react-native-community/template` version, and
+ * `latest` resolves to the newest stable one. The app gets the React Native
+ * version that the template pins. Template versions usually match React
+ * Native versions, but not always. For example, template 0.86.1 pins React
+ * Native 0.86.2.
+ *
  * Without --build it stops after the install. With --build it also builds the
  * release app and runs the package check on it.
  *
@@ -35,7 +40,7 @@ import {
 } from './compat/lib.mjs';
 
 const args = parseArgs(
-  'bare-matrix.mjs <reactNativeVersion|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
+  'bare-matrix.mjs <templateVersion|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
 );
 
 const APP_NAME = 'BareMatrix';
@@ -43,15 +48,17 @@ const GOOGLE_SERVICES_PLUGIN = '4.4.1';
 const appDir = join(args.workDir, `bare-${args.platform}`);
 
 /**
- * The CLI fails to resolve a dist-tag such as `latest` through Artifactory, so
- * `init` is always given a concrete version.
+ * `init` is given `--template`, because without `--template` the CLI looks
+ * the template up with its own `fetch`. That `fetch` sends no registry token,
+ * so Artifactory rejects the lookup. With `--template` the CLI installs the
+ * template through npm, which sends the token.
  */
-async function scaffold(version) {
+async function scaffold(template) {
   rmSync(appDir, { recursive: true, force: true });
   mkdirSync(args.workDir, { recursive: true });
 
   const cli = `@react-native-community/cli@${newestVersion('@react-native-community/cli')}`;
-  process.stderr.write(`  ${cli}, react-native@${version}\n`);
+  process.stderr.write(`  ${cli}, ${template}\n`);
   await run(
     'npx',
     [
@@ -59,8 +66,8 @@ async function scaffold(version) {
       cli,
       'init',
       APP_NAME,
-      '--version',
-      version,
+      '--template',
+      template,
       '--directory',
       appDir,
       '--package-name',
@@ -128,13 +135,12 @@ const result = {
 };
 
 await runCell(result, args.resultFile, async (stage) => {
-  let version = args.target;
   await stage('scaffold', async () => {
-    if (version === 'latest') {
-      // The `0.` prefix skips placeholder versions such as 1000.0.0.
-      version = newestVersion('react-native', '0.');
-    }
-    await scaffold(version);
+    const version =
+      args.target === 'latest'
+        ? newestVersion('@react-native-community/template')
+        : args.target;
+    await scaffold(`@react-native-community/template@${version}`);
   });
   await stage('configure', configure);
   await stage('install', async () => {

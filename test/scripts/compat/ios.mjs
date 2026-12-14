@@ -4,18 +4,20 @@ import { join } from 'node:path';
 import { REPO_ROOT, run } from './lib.mjs';
 
 /**
- * The Xcode workspace name, which is also the scheme and product name. Expo
- * derives the name from the app name, and the community CLI uses the app name
- * as given, so the name is read from the generated folder.
+ * The Xcode project name, which is also the workspace, scheme and product
+ * name. Expo derives the name from the app name, and the community CLI uses
+ * the app name as given, so the name is read from the generated folder. The
+ * name comes from the `.xcodeproj`, because the `.xcworkspace` only exists
+ * after `pod install`.
  */
 export function iosAppName(appDir) {
-  const workspace = readdirSync(join(appDir, 'ios')).find((f) =>
-    f.endsWith('.xcworkspace')
+  const project = readdirSync(join(appDir, 'ios')).find((f) =>
+    f.endsWith('.xcodeproj')
   );
-  if (!workspace) {
-    throw new Error(`no .xcworkspace in ${join(appDir, 'ios')}`);
+  if (!project) {
+    throw new Error(`no .xcodeproj in ${join(appDir, 'ios')}`);
   }
-  return workspace.slice(0, -'.xcworkspace'.length);
+  return project.slice(0, -'.xcodeproj'.length);
 }
 
 /**

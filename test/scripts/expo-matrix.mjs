@@ -105,8 +105,21 @@ async function scaffold() {
   );
 }
 
+/**
+ * Expo 52 to 54 depend on `postcss@8.4.49`, which the Artifactory curation
+ * policy blocks for a critical CVE. The override uses the same `postcss`
+ * version that the repository's own `resolutions` pin.
+ */
+function pinPostcss() {
+  const pkgPath = join(appDir, 'package.json');
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  pkg.overrides = { ...(pkg.overrides || {}), postcss: '8.5.28' };
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
+}
+
 function configure() {
   addTarballDependency(appDir, args.tarball);
+  pinPostcss();
   writeGoogleServices(join(appDir, 'google-services.json'));
 
   const appJsonPath = join(appDir, 'app.json');
