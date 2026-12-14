@@ -72,7 +72,8 @@ fi
 
 if [ ! -f "$PACKAGE_LIST" ]; then
   fail "${PACKAGE_LIST} does not exist, so React Native autolinking did not run."
-elif grep -qF 'new TwilioVoiceReactNativePackage()' "$PACKAGE_LIST"; then
+# Newer autolinking writes the fully qualified class name.
+elif grep -qE 'new (com\.twiliovoicereactnative\.)?TwilioVoiceReactNativePackage\(\)' "$PACKAGE_LIST"; then
   pass "PackageList.java registers TwilioVoiceReactNativePackage"
 else
   fail "${PACKAGE_LIST} does not register TwilioVoiceReactNativePackage, so the SDK did not autolink."
