@@ -32,6 +32,10 @@ Once the package has been installed to your React Native application, there are 
 
 These apply to every application, Expo and framework-less (bare) alike.
 
+- React Native 0.76 or later, for version 1.9.0 and later of the SDK. The SDK
+  supports TurboModules, which requires React Native 0.76 or later. Applications
+  on earlier versions should stay on 1.8.x.
+
 - A Twilio **Push Credential** for each platform you support. Incoming calls do not arrive without
   one. The [iOS](https://github.com/twilio/voice-quickstart-ios) and
   [Android](https://github.com/twilio/voice-quickstart-android) voice quickstarts cover the Apple
@@ -64,17 +68,28 @@ Expo Go is not supported, because this library contains native code that Expo Go
 
 If you are on `2.0.0-preview.x`, see the [migration notes](./CHANGELOG.md#migrating-from-200-previewx).
 
-Verified for 1.8.0:
+Build verification for 1.9.0:
 
-| Configuration | Versions exercised |
+| Configuration | Versions |
 | --- | --- |
-| Expo SDK | 52, 53, 54, 55, 56, 57 |
-| React Native, through those Expo versions | 0.76.9, 0.79.6, 0.81.5, 0.83.10, 0.85.3, 0.86.3 |
-| React Native, bare | 0.83.6 |
-| Android API level | 24, 31, 34, 36, 37 |
-| iOS | 26.6.1 |
+| Expo SDK | 52, 53, 54, 55, 56, 57, 58 |
+| React Native, through those Expo versions | 0.76.9, 0.79.6, 0.81.5, 0.83.10, 0.85.3, 0.86.3, 0.88.2 |
+| React Native, bare | 0.76.9, 0.83.6 |
 
-`minSdkVersion` remains 24. Versions outside this list are expected to work but are untested.
+React Native 0.89, which is bare 0.89.0 and Expo SDK 59, builds on iOS. On Android, React Native 0.89
+builds only with a workaround. See [Known Issues](./KNOWN_ISSUES.md).
+
+Run verification for 1.9.0-rc1. An app that uses the SDK was installed, and placed and received calls:
+
+| Configuration | Versions |
+| --- | --- |
+| Android API level | 28, 31, 33, 36, 37 |
+| iOS | 27.2.1 |
+
+On Android, an app that builds a release with R8 enabled crashes on the first incoming call. See
+[Known Issues](./KNOWN_ISSUES.md).
+
+Build verification does not install or launch the app. `minSdkVersion` remains 24. Versions outside these lists have not been tested.
 
 ## Documentation
 
