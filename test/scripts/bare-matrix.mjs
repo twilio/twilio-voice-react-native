@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * Build the SDK into a fresh bare React Native app from the community CLI
+ * template, on one platform. This is the bare counterpart of
+ * `expo-matrix.mjs`, and it prints the same result line.
+ *
+ * Usage:
+ *   node test/scripts/bare-matrix.mjs <reactNativeVersion|latest> <tarball> <workDir>
+ *     [--platform android|ios] [--build] [--result <file>]
+ *
+ * `latest` resolves to the newest stable React Native version in the registry.
+ * Without --build it stops after the install. With --build it also builds the
+ * release app and runs the package check on it.
+ *
+ * The Android setup follows `docs/getting-started-android-kotlin.md`: the
+ * Google Services Gradle plugin and a `google-services.json`. The app also
+ * turns R8 on, because an R8 release build is where missing keep rules show.
+ * iOS needs no setup beyond the pod install.
+ */
+
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { buildAndroidRelease } from './compat/android.mjs';
+import { buildIosRelease } from './compat/ios.mjs';
+import {
+  APP_PACKAGE,
+  addTarballDependency,
+  installedVersion,
+  newestVersion,
+  parseArgs,
+  run,
+  runCell,
+  writeGoogleServices,
+} from './compat/lib.mjs';
+
+const args = parseArgs(
+  'bare-matrix.mjs <reactNativeVersion|latest> <tarball> <workDir> [--platform android|ios] [--build] [--result <file>]'
+);
+
+const APP_NAME = 'BareMatrix';
+const GOOGLE_SERVICES_PLUGIN = '4.4.1';
+const appDir = join(args.workDir, `bare-${args.platform}`);
+
+/**
+ * The CLI fails to resolve a dist-tag such as `latest` through Artifactory, so
+ * `init` is always given a concrete version.
+ */
+async function scaffold(version) {
+  rmSync(appDir, { recursive: true, force: true });
+  mkdirSync(args.workDir, { recursive: true });
+
+  const cli = `@react-native-community/cli@${newestVersion('@react-native-community/cli')}`;
+  process.stderr.write(`  ${cli}, react-native@${version}\n`);
+  await run(
+    'npx',
+    [
+      '--yes',
+      cli,
+      'init',
+      APP_NAME,
+      '--version',
+      version,
+      '--directory',
+      appDir,
+      '--package-name',
+      APP_PACKAGE,
+      '--pm',
+      'npm',
+      '--skip-install',
+      '--skip-git-init',
+      '--install-pods',
+      'false',
+    ],
+    { cwd: args.workDir }
+  );
+}
+
+/**
+ * Replace `anchor` in a file with `replacement`. Throws when the anchor is
+ * missing, so a template change fails the configure stage by name.
+ */
+function patch(path, anchor, replacement) {
+  const text = readFileSync(path, 'utf8');
+  if (!text.includes(anchor)) {
+    throw new Error(`${path} lacks "${anchor}". The template changed.`);
+  }
+  writeFileSync(path, text.replace(anchor, replacement));
+}
+
+function configure() {
+  addTarballDependency(appDir, args.tarball);
+  if (args.platform !== 'android') {
+    return;
+  }
+
+  const gradlePlugin = 'classpath("com.facebook.react:react-native-gradle-plugin")';
+  patch(
+    join(appDir, 'android/build.gradle'),
+    gradlePlugin,
+    `${gradlePlugin}\n        classpath("com.google.gms:google-services:${GOOGLE_SERVICES_PLUGIN}")`
+  );
+
+  const appGradle = join(appDir, 'android/app/build.gradle');
+  const reactPlugin = 'apply plugin: "com.facebook.react"';
+  patch(
+    appGradle,
+    reactPlugin,
+    `${reactPlugin}\napply plugin: "com.google.gms.google-services"`
+  );
+  patch(
+    appGradle,
+    'def enableProguardInReleaseBuilds = false',
+    'def enableProguardInReleaseBuilds = true'
+  );
+
+  writeGoogleServices(join(appDir, 'android/app/google-services.json'));
+}
+
+const result = {
+  target: 'bare',
+  platform: args.platform,
+  sdk: null,
+  expo: null,
+  reactNative: null,
+  appPackage: APP_PACKAGE,
+  artifact: null,
+};
+
+await runCell(result, args.resultFile, async (stage) => {
+  let version = args.target;
+  await stage('scaffold', async () => {
+    if (version === 'latest') {
+      // The `0.` prefix skips placeholder versions such as 1000.0.0.
+      version = newestVersion('react-native', '0.');
+    }
+    await scaffold(version);
+  });
+  await stage('configure', configure);
+  await stage('install', async () => {
+    await run('npm', ['install', '--no-audit', '--no-fund'], { cwd: appDir });
+    result.reactNative = installedVersion(appDir, 'react-native');
+  });
+
+  if (!args.build) {
+    result.buildType = 'none';
+  } else if (args.platform === 'android') {
+    result.artifact = await buildAndroidRelease(stage, appDir);
+  } else {
+    result.artifact = await buildIosRelease(stage, appDir);
+  }
+});
