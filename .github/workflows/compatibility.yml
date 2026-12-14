@@ -5,19 +5,15 @@ name: Compatibility
 # builds, and no app is launched. Each cell prints one JSON result line, and
 # the report job collects the lines into one matrix.
 on:
-  # TEMPORARY: proves the workflow before it reaches `main`, because
-  # `workflow_dispatch` and `schedule` only run workflow files on the default
-  # branch. Remove this trigger before merging.
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
-  # release.yml calls this workflow so the release commit is checked too.
+  # Lets another workflow, such as a release workflow, run this one as a job.
   workflow_call:
-  # The nightly run waits on approval to run a scheduled workflow on the
-  # ubuntu-x64 and macos-arm runners.
-  # schedule:
-  #   - cron: '0 9 * * *'
+  # Nightly at 09:00 UTC. GitHub only runs the schedule from the workflow file
+  # on the default branch, against the newest commit there.
+  schedule:
+    - cron: '0 9 * * *'
 
 # No default permissions. Each job below declares exactly what it needs.
 permissions: {}
