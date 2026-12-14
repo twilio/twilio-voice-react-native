@@ -95,7 +95,7 @@ jobs:
         # Keep this list in step with the ios job. When a new Expo major
         # ships, add the previous major as `expo-<major>`, because
         # `expo-latest` moves on to the new major.
-        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:
@@ -184,7 +184,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep this list in step with the android job.
-        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:
