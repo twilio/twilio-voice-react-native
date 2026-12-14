@@ -5,6 +5,11 @@ name: Release
 # dropdown): the branch head is what gets published, so GITHUB_SHA and the npm
 # provenance both point at the right commit.
 #
+# Release runs no tests itself. Dispatch CI on the same release branch first
+# and wait for the CI run to pass. The verify-ci job fails, and nothing is
+# published, unless a dispatched CI run passed e2e-required on GITHUB_SHA. A
+# dry run goes through the same gate.
+#
 # The operator declares the dist-tag, whether to move the `latest` git tag, and
 # an optional next dev version - nothing is inferred and nothing is validated.
 #
@@ -55,8 +60,47 @@ concurrency:
 permissions: {}
 
 jobs:
+  # Runs before the production approval prompt and keeps actions: read off the
+  # publishing job. The e2e-required job fails when any CI job failed or was
+  # skipped, so the verify-ci job reads e2e-required instead of the run's own
+  # conclusion. Only dispatched runs count, because a pull_request run tests a
+  # merge commit instead of GITHUB_SHA.
+  # TODO(VBLOCKS-7699): also require a passing compatibility.yml run.
+  verify-ci:
+    name: Verify CI passed on this commit
+    runs-on: ubuntu-x64
+    timeout-minutes: 5
+    if: github.repository_owner == 'twilio'
+    permissions:
+      actions: read
+    steps:
+      - name: Require a passing dispatched CI run on GITHUB_SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RUN_IDS=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=workflow_dispatch&status=completed&per_page=100" \
+            --jq '.workflow_runs[].id')
+
+          # The jobs endpoint returns the latest attempt, so a rerun counts.
+          for RUN_ID in $RUN_IDS; do
+            CONCLUSION=$(gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "e2e-required") | .conclusion')
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "::notice::CI run ${RUN_ID} passed e2e-required on ${GITHUB_SHA}."
+              exit 0
+            fi
+          done
+
+          echo "::error::No dispatched CI run passed e2e-required on ${GITHUB_SHA}. Dispatch CI on this branch, wait for the CI run to pass, then rerun Release."
+          exit 1
+
   deploy:
     name: Publish to npm
+    needs: [verify-ci]
     runs-on: ubuntu-x64
     if: github.repository_owner == 'twilio'
     environment: production # manual-approval gate + scoped to publish

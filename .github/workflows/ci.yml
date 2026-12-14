@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, 'feature/*']
   pull_request:
+  # Dispatched by hand on a release/* branch before Release runs. The verify-ci
+  # job in release.yml requires a passing dispatched run on the published
+  # commit. Prepare Release pushes with GITHUB_TOKEN, which starts no push run.
+  workflow_dispatch:
 
 # No default permissions; each job below declares exactly what it needs.
 permissions: {}
@@ -26,9 +30,13 @@ jobs:
   # e2e-required job's if repeats the fork condition below, so keep the two
   # fork conditions in step.
   test:
-    # Allowlists event names - add any new trigger here too, such as 'schedule'
+    # Allowlists event names - add any new trigger here too, such as 'schedule'.
+    # A dispatch runs only on a release/* branch. A dispatch elsewhere skips
+    # the test job, so the e2e-required job fails.
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/heads/release/')) ||
       (github.event_name == 'pull_request' &&
       !github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-x64
