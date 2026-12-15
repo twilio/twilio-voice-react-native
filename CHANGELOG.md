@@ -237,8 +237,8 @@ until a clean prebuild removes the edits.
     block of the root `android/build.gradle`.
   - No Expo workaround has been verified.
 
-1.8.2 (In Progress)
-===================
+1.8.2 (December 7, 2026)
+========================
 
 ## Fixes
 
