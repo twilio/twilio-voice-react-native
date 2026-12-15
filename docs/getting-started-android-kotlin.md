@@ -69,6 +69,10 @@ on with a new meta-data key inside `<application>` in
 | `com.twilio.voice.launcher_window_flags` | `false` | The launcher activity shows over the lock screen, turns the screen on and keeps the screen on, as `VoiceActivityProxy` does |
 | `com.twilio.voice.launcher_permission_prompt` | `false` | The launcher activity requests the missing permissions when the launcher activity starts. The launcher activity also shows a rationale toast for each permission that the user denied before |
 
+Both keys default to `false`, so upgrading does not add the lock screen display
+or the permission requests to an application that did not wire
+`VoiceActivityProxy` in 1.8.
+
 Both keys apply to the activity that the launcher starts, including the target
 of an `activity-alias`. A splash activity that starts another activity and
 calls `finish()` in `onCreate()` gets the window flags, and the activity it

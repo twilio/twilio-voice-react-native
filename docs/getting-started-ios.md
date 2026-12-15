@@ -48,6 +48,11 @@ import { Call, CallInvite, Voice } from '@twilio/voice-react-native-sdk';
 
 const voice = new Voice();
 
+// Create the push registry when the application launches, before any sign-in.
+voice.initializePushRegistry().catch((error) => {
+  console.error('Could not initialize the push registry', error);
+});
+
 voice.on(Voice.Event.Error, (error) => {
   console.error('Voice error', error);
 });
@@ -70,7 +75,6 @@ voice.on(Voice.Event.CallInvite, async (callInvite) => {
 
 export async function register() {
   const token = await getAccessToken(); // you will need to implement this method for your use case
-  await voice.initializePushRegistry();
   await voice.register(token);
 }
 

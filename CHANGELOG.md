@@ -24,9 +24,33 @@ Use this checklist when you move an application from `1.8.x` to `1.9.0`.
 - If the application patches the iOS native files, such as with
   `patch-package`, rename the patches to the `.mm` file names.
 - On Android, optionally remove the `VoiceApplicationProxy` and
-  `VoiceActivityProxy` wiring. The 1.8 wiring still works.
+  `VoiceActivityProxy` wiring. The 1.8 wiring still works. Removing
+  `VoiceActivityProxy` also turns off the lock screen display and the
+  permission requests of the launcher activity. See
+  [Launcher Activity Behavior](#launcher-activity-behavior).
 - If the application uses the Expo config plugin, clean the native projects
   when you prebuild after the upgrade.
+
+### Launcher Activity Behavior
+
+The launcher activity keeps its 1.8 behavior after the upgrade. The behavior
+covers two things. The launcher activity shows over the lock screen, and the
+launcher activity requests the `RECORD_AUDIO`, `BLUETOOTH_CONNECT` and
+`POST_NOTIFICATIONS` permissions. In 1.9.0, the
+`com.twilio.voice.launcher_window_flags` and
+`com.twilio.voice.launcher_permission_prompt` meta-data keys in
+`AndroidManifest.xml` turn on each behavior. Both keys default to `false`.
+
+| Your 1.8 setup | What 1.9.0 does | To change the behavior |
+| --- | --- | --- |
+| Bare, with `VoiceActivityProxy` | `VoiceActivityProxy` still applies both behaviors. | Removing `VoiceActivityProxy` turns off both behaviors. To keep a behavior, set its key to `true`. |
+| Bare, without `VoiceActivityProxy` | Nothing changes. Both behaviors stay off. | Set a key to `true` to turn on its behavior. |
+| Expo config plugin | The plugin sets both keys to `true`. The 1.8 plugin added `VoiceActivityProxy` for you, so both behaviors stay on. | Set the `launcherWindowFlags` or `launcherPermissionPrompt` plugin option to `false`. |
+
+An Expo application upgraded without a clean prebuild keeps the 1.8
+`VoiceActivityProxy` edits. The application behaves as in 1.8, but setting
+`launcherWindowFlags` or `launcherPermissionPrompt` to `false` has no effect
+until a clean prebuild removes the edits.
 
 ## Features
 

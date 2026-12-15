@@ -94,6 +94,13 @@ import { Call, CallInvite, Voice } from '@twilio/voice-react-native-sdk';
 
 const voice = new Voice();
 
+// On iOS, create the push registry when the application launches, before any sign-in.
+if (Platform.OS === 'ios') {
+  voice.initializePushRegistry().catch((error) => {
+    console.error('Could not initialize the push registry', error);
+  });
+}
+
 voice.on(Voice.Event.Error, (error) => {
   console.error('Voice error', error);
 });
@@ -116,9 +123,6 @@ voice.on(Voice.Event.CallInvite, async (callInvite) => {
 
 export async function register() {
   const token = await getAccessToken();
-  if (Platform.OS === 'ios') {
-    await voice.initializePushRegistry();
-  }
   await voice.register(token);
 }
 
@@ -188,6 +192,11 @@ from JavaScript, but an incoming call on Android runs before your JavaScript bun
 | `launcherWindowFlags` | `true` | On Android, set to `false` to stop the launcher activity from showing over the lock screen |
 | `launcherPermissionPrompt` | `true` | On Android, set to `false` to stop the launcher activity from requesting permissions when the launcher activity starts |
 
+`launcherWindowFlags` and `launcherPermissionPrompt` default to `true`, because the 1.8 plugin
+added `VoiceActivityProxy` to `MainActivity`, and `VoiceActivityProxy` applied both behaviors. The
+defaults keep that behavior after the upgrade. Without this plugin, the SDK defaults both
+behaviors to off.
+
 `launcherWindowFlags` and `launcherPermissionPrompt` must each be `true` or `false`. Any other
 value, including `undefined` from an unset environment variable, fails the prebuild.
 
@@ -232,7 +241,8 @@ Set it in app config if you already manage entitlements there:
 The 1.8 plugin edited `MainApplication.kt` and `MainActivity.kt`. Clean the native projects when
 you prebuild after the upgrade, so the native projects are generated without those edits. A
 project that keeps the 1.8 edits, such as one upgraded without a clean prebuild, still builds and
-still works.
+still works. In such a project, setting `launcherWindowFlags` or `launcherPermissionPrompt` to
+`false` has no effect until a clean prebuild removes the edits.
 
 An app that removed this plugin in 1.8, because of an override conflict with another config plugin,
 can add this plugin back. The plugin no longer declares `onNewIntent`, `onDestroy` or
