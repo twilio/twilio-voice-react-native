@@ -4,6 +4,8 @@ Please check out the following if you are new to Twilio's Programmable Voice or 
 - [Programmable Voice](https://www.twilio.com/docs/voice/sdks)
 - [React Native](https://reactnative.dev/docs/getting-started)
 
+Version 1.9.0 and later of the SDK supports TurboModules, which requires React Native 0.76 or later. Applications on earlier React Native versions should stay on 1.8.x.
+
 When following the React Native environment setup guide, please ensure that "React Native CLI" is selected.
 
 ## Android
@@ -66,6 +68,10 @@ on with a new meta-data key inside `<application>` in
 | --- | --- | --- |
 | `com.twilio.voice.launcher_window_flags` | `false` | The launcher activity shows over the lock screen, turns the screen on and keeps the screen on, as `VoiceActivityProxy` does |
 | `com.twilio.voice.launcher_permission_prompt` | `false` | The launcher activity requests the missing permissions when the launcher activity starts. The launcher activity also shows a rationale toast for each permission that the user denied before |
+
+Both keys default to `false`, so upgrading does not add the lock screen display
+or the permission requests to an application that did not wire
+`VoiceActivityProxy` in 1.8.
 
 Both keys apply to the activity that the launcher starts, including the target
 of an `activity-alias`. A splash activity that starts another activity and
@@ -231,20 +237,47 @@ The following example demonstrates how to make and receive calls. You will need 
 For more information on the Voice React Native SDK API, refer to the [API Docs](https://github.com/twilio/twilio-voice-react-native/blob/latest/docs/api/voice-react-native-sdk.md) or see our [Reference App](https://github.com/twilio/twilio-voice-react-native-app).
 
 ```ts
-import { Voice } from '@twilio/voice-react-native-sdk';
-
-const token = getAccessToken(); // you will need to implement this method for your use case
+import { Call, CallInvite, Voice } from '@twilio/voice-react-native-sdk';
 
 const voice = new Voice();
 
-// Allow incoming calls
-await voice.register(token);
-
-// Handle incoming calls
-voice.on(Voice.Event.CallInvite, (callInvite) => {
-  callInvite.accept();
+voice.on(Voice.Event.Error, (error) => {
+  console.error('Voice error', error);
 });
 
-// Make an outgoing call
-const call = await voice.connect(token, params);
+// Handle incoming calls.
+voice.on(Voice.Event.CallInvite, async (callInvite) => {
+  callInvite.on(CallInvite.Event.Cancelled, () => {
+    console.log('The caller hung up before the call was answered.');
+  });
+
+  try {
+    const call = await callInvite.accept();
+    call.on(Call.Event.Disconnected, () => {
+      console.log('The call ended.');
+    });
+  } catch (error) {
+    console.error('Could not accept the call invite', error);
+  }
+});
+
+export async function register() {
+  const token = await getAccessToken(); // you will need to implement this method for your use case
+  await voice.register(token);
+}
+
+// Make an outgoing call.
+export async function placeCall(to: string) {
+  const token = await getAccessToken();
+  const call = await voice.connect(token, { params: { To: to } });
+  call.on(Call.Event.Connected, () => {
+    console.log('The call connected.');
+  });
+  call.on(Call.Event.Disconnected, () => {
+    console.log('The call ended.');
+  });
+  return call;
+}
 ```
+
+The `To` parameter is passed to your TwiML application, so use the parameter names that your TwiML expects.

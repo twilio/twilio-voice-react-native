@@ -5,6 +5,8 @@ Please check out the following if you are new to Twilio's Programmable Voice or 
 - [Programmable Voice](https://www.twilio.com/docs/voice/sdks)
 - [React Native](https://reactnative.dev/docs/getting-started)
 
+Version 1.9.0 and later of the SDK supports TurboModules, which requires React Native 0.76 or later. Applications on earlier React Native versions should stay on 1.8.x.
+
 When following the React Native environment setup guide, please ensure that "React Native CLI" is selected.
 
 ## iOS
@@ -42,21 +44,52 @@ The following example demonstrates how to make and receive calls. You will need 
 For more information on the Voice React Native SDK API, refer to the [API Docs](https://github.com/twilio/twilio-voice-react-native/blob/latest/docs/api/voice-react-native-sdk.md) or see our [Reference App](https://github.com/twilio/twilio-voice-react-native-app).
 
 ```ts
-import { Voice } from '@twilio/voice-react-native-sdk';
-
-const token = getAccessToken(); // you will need to implement this method for your use case
+import { Call, CallInvite, Voice } from '@twilio/voice-react-native-sdk';
 
 const voice = new Voice();
 
-// Allow incoming calls
-await voice.initializePushRegistry(); // only necessary on ios
-await voice.register(token);
-
-// Handle incoming calls
-voice.on(Voice.Event.CallInvite, (callInvite) => {
-  callInvite.accept();
+// Create the push registry when the application launches, before any sign-in.
+voice.initializePushRegistry().catch((error) => {
+  console.error('Could not initialize the push registry', error);
 });
 
-// Make an outgoing call
-const call = await voice.connect(token, params);
+voice.on(Voice.Event.Error, (error) => {
+  console.error('Voice error', error);
+});
+
+// Handle incoming calls.
+voice.on(Voice.Event.CallInvite, async (callInvite) => {
+  callInvite.on(CallInvite.Event.Cancelled, () => {
+    console.log('The caller hung up before the call was answered.');
+  });
+
+  try {
+    const call = await callInvite.accept();
+    call.on(Call.Event.Disconnected, () => {
+      console.log('The call ended.');
+    });
+  } catch (error) {
+    console.error('Could not accept the call invite', error);
+  }
+});
+
+export async function register() {
+  const token = await getAccessToken(); // you will need to implement this method for your use case
+  await voice.register(token);
+}
+
+// Make an outgoing call.
+export async function placeCall(to: string) {
+  const token = await getAccessToken();
+  const call = await voice.connect(token, { params: { To: to } });
+  call.on(Call.Event.Connected, () => {
+    console.log('The call connected.');
+  });
+  call.on(Call.Event.Disconnected, () => {
+    console.log('The call ended.');
+  });
+  return call;
+}
 ```
+
+The `To` parameter is passed to your TwiML application, so use the parameter names that your TwiML expects.
