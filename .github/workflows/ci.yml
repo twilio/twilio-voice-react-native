@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/*']
   pull_request:
+  # Prepare Release dispatches CI on the release/* branch that Prepare Release
+  # pushes. The verify-ci job in release.yml requires a passing dispatched run
+  # on the published commit. A dispatch by hand works the same way.
+  workflow_dispatch:
 
 # No default permissions; each job below declares exactly what it needs.
 permissions: {}
@@ -26,9 +30,13 @@ jobs:
   # e2e-required job's if repeats the fork condition below, so keep the two
   # fork conditions in step.
   test:
-    # Allowlists event names - add any new trigger here too, such as 'schedule'
+    # Allowlists event names - add any new trigger here too, such as 'schedule'.
+    # A dispatch runs only on a release/* branch. A dispatch elsewhere skips
+    # the test job, so the e2e-required job fails.
     if: >-
       github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/heads/release/')) ||
       (github.event_name == 'pull_request' &&
       !github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-x64
@@ -303,6 +311,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/appium-harness/ios twiliovoicereactnativesdkappiumharness.xcworkspace
+
       - name: Remove Artifactory credentials and generated secrets
         if: always()
         run: |
@@ -553,6 +566,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/app/ios TwilioVoiceExampleNewArch.xcworkspace
+
       - name: Remove Artifactory credentials
         if: always()
         run: rm -f ~/.npmrc ~/.yarnrc.yml
@@ -639,7 +657,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify the runner has an Android SDK
+      # check-android-package.sh decodes the APK with apkanalyzer and parses the
+      # manifest with yq, so a missing tool fails here instead of after the build.
+      - name: Verify the runner has an Android SDK, apkanalyzer and yq
         run: |
           set -euo pipefail
 
@@ -656,6 +676,15 @@ jobs:
               exit 1
             fi
           done
+
+          if ! command -v apkanalyzer >/dev/null 2>&1 && [ ! -x "${SDK_DIR}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "::error::No apkanalyzer on PATH or in ${SDK_DIR}/cmdline-tools/latest/bin."
+            exit 1
+          fi
+          if ! command -v yq >/dev/null 2>&1; then
+            echo "::error::No yq on PATH."
+            exit 1
+          fi
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "::notice::Using Android SDK at ${SDK_DIR}"
@@ -683,8 +712,19 @@ jobs:
         working-directory: test/package-check/bare/android
         run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
 
-      - name: Check autolinking and R8
+      - name: Check the release APK
         run: test/scripts/check-android-package.sh test/package-check/bare/android
+
+      # Deleting the first build's outputs keeps the next check from passing on
+      # a stale APK or mapping.txt.
+      - name: Assemble the R8 release APK with InitializationProvider removed
+        working-directory: test/package-check/bare/android
+        run: |
+          rm -rf app/build/outputs
+          ./gradlew assembleRelease --no-daemon -PpackageCheckNoProvider -Dorg.gradle.jvmargs=-Xmx4g
+
+      - name: Check the provider-removed release APK
+        run: test/scripts/check-android-package.sh --no-provider test/package-check/bare/android
 
       - name: Remove Artifactory credentials and the generated config
         if: always()
@@ -725,7 +765,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify the runner has an Android SDK
+      # check-android-package.sh decodes the APK with apkanalyzer and parses the
+      # manifest with yq, so a missing tool fails here instead of after the build.
+      - name: Verify the runner has an Android SDK, apkanalyzer and yq
         run: |
           set -euo pipefail
 
@@ -742,6 +784,15 @@ jobs:
               exit 1
             fi
           done
+
+          if ! command -v apkanalyzer >/dev/null 2>&1 && [ ! -x "${SDK_DIR}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "::error::No apkanalyzer on PATH or in ${SDK_DIR}/cmdline-tools/latest/bin."
+            exit 1
+          fi
+          if ! command -v yq >/dev/null 2>&1; then
+            echo "::error::No yq on PATH."
+            exit 1
+          fi
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "::notice::Using Android SDK at ${SDK_DIR}"
@@ -793,7 +844,7 @@ jobs:
         working-directory: test/package-check/expo/android
         run: ./gradlew assembleRelease --no-daemon -Pandroid.enableProguardInReleaseBuilds=true -Dorg.gradle.jvmargs=-Xmx4g
 
-      - name: Check autolinking and R8
+      - name: Check the release APK
         run: test/scripts/check-android-package.sh test/package-check/expo/android
 
       - name: Remove Artifactory credentials and the generated config
@@ -908,6 +959,11 @@ jobs:
 
       - name: Check autolinking and pod linkage
         run: test/scripts/check-ios-package.sh test/package-check/bare/ios BarePackageCheck "${{ matrix.linkage }}"
+
+      # Runs after the linkage check, because the check leaves the SDK pod's
+      # build products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/package-check/bare/ios BarePackageCheck.xcworkspace
 
       - name: Remove Artifactory credentials
         if: always()
@@ -1043,6 +1099,11 @@ jobs:
 
       - name: Check autolinking and pod linkage
         run: test/scripts/check-ios-package.sh test/package-check/expo/ios ExpoPackageCheck "${{ matrix.linkage }}"
+
+      # Runs after the linkage check, because the check leaves the SDK pod's
+      # build products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/package-check/expo/ios ExpoPackageCheck.xcworkspace
 
       - name: Remove Artifactory credentials
         if: always()
@@ -1200,6 +1261,20 @@ jobs:
           path: test/expo/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      # A second prebuild adds a plugin that overrides onNewIntent, to check the
+      # prebuild output when the SDK plugin runs beside such a plugin. This
+      # prebuild runs after the upload, so the override stays out of the Sauce
+      # Labs APK.
+      - name: Expo prebuild (android) with an onNewIntent override
+        working-directory: test/expo
+        env:
+          EXPO_TEMPLATE: ${{ steps.expo-template.outputs.path }}
+          TEST_EXPO_ON_NEW_INTENT: "true"
+        run: yarn run prebuild --clean --platform=android --template "$EXPO_TEMPLATE"
+
+      - name: Check the onNewIntent prebuild output
+        run: test/scripts/check-expo-on-new-intent.sh test/expo/android
 
       - name: Remove Artifactory credentials and the generated config
         if: always()
@@ -1374,6 +1449,11 @@ jobs:
           path: test/expo/ipa/TwilioVoiceExpoExample.ipa
           if-no-files-found: error
           retention-days: 14
+
+      # Runs after the upload, because the check leaves the SDK pod's build
+      # products out of date.
+      - name: Check that spec conformance mistakes fail the build
+        run: test/scripts/check-ios-spec-conformance.sh test/expo/ios TwilioVoiceExpoExample.xcworkspace
 
       - name: Remove Artifactory credentials and the generated config
         if: always()

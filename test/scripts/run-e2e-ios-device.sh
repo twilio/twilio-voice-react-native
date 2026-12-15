@@ -58,20 +58,20 @@ printf '%s\n' "$DEVICES" | sed -n '/== Devices Offline ==/,/== Simulators ==/p' 
   && { echo "device $UDID is offline; unlock it and confirm the Trust prompt" >&2; exit 2; } || true
 
 echo "--- mint fresh credentials ---"
-bash "$(dirname "${BASH_SOURCE[0]}")/mint-e2e-credentials.sh" "$REPO"
+bash "$(dirname "${BASH_SOURCE[0]}")/mint-e2e-credentials.sh" "$REPO" ios
 
 echo "--- appium ---"
-pkill -f "appium --port 4723" 2>/dev/null || true
-( cd "$REPO/test/appium-orchestrator" && exec npx appium --port 4723 ) >/tmp/ios-device-appium.log 2>&1 &
+pkill -f "appium.*--port 4723" 2>/dev/null || true
+( cd "$REPO/test/appium-orchestrator" && exec yarn run appium --port 4723 ) >/tmp/ios-device-appium.log 2>&1 &
 APPIUM_PID=$!
 until curl -s -o /dev/null -w '%{http_code}' http://localhost:4723/status 2>/dev/null | grep -q 200; do sleep 2; done
 echo "    up"
 
 echo "--- suites ---"
-RESULTS_DIR="$REPO/test/results"; mkdir -p "$RESULTS_DIR"
+RESULTS_DIR="${RESULTS_DIR:-$REPO/test/results}"; mkdir -p "$RESULTS_DIR"
 cd "$REPO/test/appium-orchestrator"
 set +e
-PLATFORM=ios IOS_TARGET=device IOS_APP="$APP" SUITES="$SUITES" node test-suites/index.mjs
+RESULTS_DIR="$RESULTS_DIR" PLATFORM=ios IOS_TARGET=device IOS_APP="$APP" SUITES="$SUITES" node test-suites/index.mjs
 EXIT=$?
 set -e
 exit $EXIT

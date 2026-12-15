@@ -2,93 +2,77 @@ import {
   AuthorizationErrors,
   InvalidArgumentError,
   InvalidStateError,
+  TwilioError,
   UnexpectedNativeError,
+  UnsupportedPlatformError,
 } from '../error';
-import { settleNativePromise } from '../utility/nativePromise';
-import { Constants } from '../constants';
+import { mapNativeError, settleNativePromise } from '../utility/nativePromise';
+
+const createNativeRejection = (code: unknown, message: string) =>
+  Object.assign(new Error(message), { code });
+
+describe('mapNativeError', () => {
+  it('maps a known Twilio error code to its error class', () => {
+    const error = mapNativeError(createNativeRejection('20101', 'foobar'));
+    expect(error).toBeInstanceOf(AuthorizationErrors.AccessTokenInvalid);
+    expect((error as Error).message).toBe('AccessTokenInvalid (20101): foobar');
+  });
+
+  it('maps an unknown Twilio error code to TwilioError', () => {
+    const error = mapNativeError(createNativeRejection('99999', 'foobar'));
+    expect((error as Error).constructor).toBe(TwilioError);
+    expect((error as TwilioError).code).toBe(99999);
+  });
+
+  it('maps a negative error code to TwilioError', () => {
+    const error = mapNativeError(createNativeRejection('-1009', 'foobar'));
+    expect((error as Error).constructor).toBe(TwilioError);
+    expect((error as TwilioError).code).toBe(-1009);
+  });
+
+  it.each([
+    ['InvalidArgumentError', InvalidArgumentError],
+    ['InvalidStateError', InvalidStateError],
+    ['UnsupportedPlatformError', UnsupportedPlatformError],
+  ])('maps the %s name to its error class', (name, ErrorClass) => {
+    const error = mapNativeError(createNativeRejection(name, 'foobar'));
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect((error as Error).message).toBe('foobar');
+  });
+
+  it('maps an unknown error name to UnexpectedNativeError', () => {
+    const error = mapNativeError(createNativeRejection('foo', 'bar'));
+    expect(error).toBeInstanceOf(UnexpectedNativeError);
+    expect((error as Error).message).toBe('bar');
+  });
+
+  it('returns an error without a code unchanged', () => {
+    const original = new TypeError('foobar');
+    expect(mapNativeError(original)).toBe(original);
+  });
+
+  it('returns an error with a non-string code unchanged', () => {
+    const original = createNativeRejection(20101, 'foobar');
+    expect(mapNativeError(original)).toBe(original);
+  });
+
+  it('returns a non-error value unchanged', () => {
+    expect(mapNativeError('foobar')).toBe('foobar');
+  });
+});
 
 describe('settleNativePromise', () => {
-  it('resolves with the unwrapped value', async () => {
-    const testAsyncFn = async () => ({
-      [Constants.PromiseKeyStatus]:
-        Constants.PromiseStatusValueResolved as const,
-      [Constants.PromiseKeyValue]: 'foobar',
-    });
-    await expect(settleNativePromise(testAsyncFn())).resolves.toBe('foobar');
+  it('resolves with the native value', async () => {
+    await expect(settleNativePromise(Promise.resolve('foobar'))).resolves.toBe(
+      'foobar'
+    );
   });
 
-  it('rejects with an error code', async () => {
-    expect.assertions(2);
-
-    const testAsyncFn = async () => ({
-      [Constants.PromiseKeyStatus]:
-        Constants.PromiseStatusValueRejectedWithCode as const,
-      [Constants.PromiseKeyErrorCode]: 20101,
-      [Constants.PromiseKeyErrorMessage]: 'foobar',
-    });
-    await settleNativePromise(testAsyncFn()).catch((error) => {
-      expect(error).toBeInstanceOf(AuthorizationErrors.AccessTokenInvalid);
-      expect(error.message).toBe('AccessTokenInvalid (20101): foobar');
-    });
-  });
-
-  it('rejects with an invalid argument error', async () => {
-    expect.assertions(2);
-
-    const testAsyncFn = async () => ({
-      [Constants.PromiseKeyStatus]:
-        Constants.PromiseStatusValueRejectedWithName as const,
-      [Constants.PromiseKeyErrorName]:
-        Constants.ErrorCodeInvalidArgumentError as const,
-      [Constants.PromiseKeyErrorMessage]: 'foobar',
-    });
-    await settleNativePromise(testAsyncFn()).catch((error) => {
-      expect(error).toBeInstanceOf(InvalidArgumentError);
-      expect(error.message).toBe('foobar');
-    });
-  });
-
-  it('rejects with an invalid state error', async () => {
-    expect.assertions(2);
-
-    const testAsyncFn = async () => ({
-      [Constants.PromiseKeyStatus]:
-        Constants.PromiseStatusValueRejectedWithName as const,
-      [Constants.PromiseKeyErrorName]:
-        Constants.ErrorCodeInvalidStateError as const,
-      [Constants.PromiseKeyErrorMessage]: 'foobar',
-    });
-    await settleNativePromise(testAsyncFn()).catch((error) => {
-      expect(error).toBeInstanceOf(InvalidStateError);
-      expect(error.message).toBe('foobar');
-    });
-  });
-
-  it('rejects with an unexpected native error', async () => {
-    expect.assertions(2);
-
-    const testAsyncFn = async () => ({
-      [Constants.PromiseKeyStatus]:
-        Constants.PromiseStatusValueRejectedWithName as const,
-      [Constants.PromiseKeyErrorName]: 'foo' as any,
-      [Constants.PromiseKeyErrorMessage]: 'bar',
-    });
-    await settleNativePromise(testAsyncFn()).catch((error) => {
-      expect(error).toBeInstanceOf(UnexpectedNativeError);
-      expect(error.message).toBe('bar');
-    });
-  });
-
-  it('rejects if the native promise is unexpectedly rejected', async () => {
-    expect.assertions(1);
-
-    class SomeMockNativeError extends Error {}
-
-    const testAsyncFn = async () => {
-      throw new SomeMockNativeError();
-    };
-    await settleNativePromise(testAsyncFn()).catch((error) => {
-      expect(error).toBeInstanceOf(SomeMockNativeError);
-    });
+  it('rejects with the mapped error', async () => {
+    await expect(
+      settleNativePromise(
+        Promise.reject(createNativeRejection('InvalidStateError', 'foobar'))
+      )
+    ).rejects.toBeInstanceOf(InvalidStateError);
   });
 });

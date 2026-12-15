@@ -657,7 +657,10 @@ export interface OutgoingCallMessage {
 
 // @public
 export class OutgoingCallMessage extends IncomingCallMessage {
-    constructor({ content, contentType, messageType, voiceEventSid, }: NativeCallMessageInfo);
+    // @internal
+    constructor({ content, contentType, messageType, voiceEventSid }: NativeCallMessageInfo, nativeEventSubscription?: {
+        remove(): void;
+    });
 }
 
 // @public
@@ -922,11 +925,15 @@ export namespace RTCStats {
         remoteCandidateId: string;
         // (undocumented)
         remoteCandidateIp: string;
-        // (undocumented)
+        // @deprecated (undocumented)
         requestsReceieved: number;
+        // (undocumented)
+        requestsReceived: number;
         // (undocumented)
         requestsSent: number;
         // (undocumented)
+        responsesReceived: number;
+        // @deprecated (undocumented)
         responsesRecieved: number;
         // (undocumented)
         responsesSent: number;
@@ -992,6 +999,8 @@ export namespace RTCStats {
     // (undocumented)
     export interface RemoteTrackStats extends BaseTrackStats {
         // (undocumented)
+        bytesReceived: number;
+        // @deprecated (undocumented)
         bytesRecieved: number;
         // (undocumented)
         packetsReceived: number;

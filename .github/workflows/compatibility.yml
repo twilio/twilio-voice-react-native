@@ -1,0 +1,294 @@
+name: Compatibility
+
+# Builds the packed SDK into a fresh app for each supported Expo major and for
+# bare React Native templates, on Android and iOS. `expo-latest` and
+# `bare-latest` resolve to the newest release, so a new Expo major or React
+# Native release is built without a workflow change. The pinned bare templates
+# are the React Native 0.76 floor of the peer dependency, and 0.83.6.
+# The builds are release builds, and no app is launched. Each cell prints one
+# JSON result line, and the report job collects the lines into one matrix.
+on:
+  # TEMPORARY: proves the workflow before it reaches `main`, because
+  # `workflow_dispatch` and `schedule` only run workflow files on the default
+  # branch. Remove this trigger before merging.
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Do not add `workflow_call`. The cells install unpinned packages in a job
+  # with `id-token: write`, so a malicious package could mint OIDC tokens.
+  # Under `workflow_call`, those tokens name the caller in `workflow_ref`, and
+  # a service that trusts the caller, such as npm trusted publishing for
+  # release.yml, may accept them.
+  # Nightly at 09:00 UTC. GitHub only runs the schedule from the workflow file
+  # on the default branch, against the newest commit there.
+  schedule:
+    - cron: '0 9 * * *'
+
+# No default permissions. Each job below declares exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Fork PRs cannot get Artifactory access, so this job skips them, and every
+  # other job needs this one.
+  pack:
+    if: >-
+      github.event_name != 'pull_request' ||
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-x64
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # for the Artifactory OIDC exchange below
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Artifactory OIDC Auth
+        uses: ./.github/actions/artifactory-oidc
+        with:
+          artifactory_url: ${{ vars.ARTIFACTORY_URL }}
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # 7.0.0
+        with:
+          node-version: "24.22.1"
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      # release.yml publishes the built tree with `npm publish --ignore-scripts`,
+      # so this tarball has the published shape.
+      - name: Pack the RN SDK
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/sdk-tarball"
+          yarn run build:tarball "${RUNNER_TEMP}/sdk-tarball"
+          mv "${RUNNER_TEMP}"/sdk-tarball/*.tgz "${RUNNER_TEMP}/sdk-tarball/voice-react-native-sdk.tgz"
+
+      - name: Upload the RN SDK tarball
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # 7.0.1
+        with:
+          name: compat-sdk-tarball
+          path: ${{ runner.temp }}/sdk-tarball/voice-react-native-sdk.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove Artifactory credentials
+        if: always()
+        run: rm -f ~/.npmrc ~/.yarnrc.yml
+
+  android:
+    needs: pack
+    runs-on: ubuntu-x64
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # for the Artifactory OIDC exchange below
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep this list in step with the ios job. When a new Expo major
+        # ships, add the previous major as `expo-<major>`, because
+        # `expo-latest` moves on to the new major.
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Artifactory OIDC Auth
+        uses: ./.github/actions/artifactory-oidc
+        with:
+          artifactory_url: ${{ vars.ARTIFACTORY_URL }}
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # 7.0.0
+        with:
+          node-version: "24.22.1"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # 5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # check-android-package.sh decodes the APK with apkanalyzer and parses the
+      # manifest with yq, so a missing tool fails here instead of after the build.
+      - name: Verify the runner has an Android SDK, apkanalyzer and yq
+        run: |
+          set -euo pipefail
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR" ]; then
+            echo "::error::No Android SDK on this runner (ANDROID_HOME and ANDROID_SDK_ROOT are unset or point at a missing directory)."
+            exit 1
+          fi
+
+          for tool_dir in platforms build-tools; do
+            if [ ! -d "${SDK_DIR}/${tool_dir}" ]; then
+              echo "::error::Android SDK at ${SDK_DIR} is missing ${tool_dir}/."
+              exit 1
+            fi
+          done
+
+          if ! command -v apkanalyzer >/dev/null 2>&1 && [ ! -x "${SDK_DIR}/cmdline-tools/latest/bin/apkanalyzer" ]; then
+            echo "::error::No apkanalyzer on PATH or in ${SDK_DIR}/cmdline-tools/latest/bin."
+            exit 1
+          fi
+          if ! command -v yq >/dev/null 2>&1; then
+            echo "::error::No yq on PATH."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "::notice::Using Android SDK at ${SDK_DIR}"
+
+      - name: Download the RN SDK tarball
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # 8.0.1
+        with:
+          name: compat-sdk-tarball
+          path: ${{ runner.temp }}/sdk-tarball
+
+      - name: Build the app
+        id: build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: test/scripts/compat/run-cell.sh android "$TARGET"
+
+      - name: Write a result line if the cell wrote none
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: test/scripts/compat/fallback-result.sh android "$TARGET" "$BUILD_OUTCOME"
+
+      - name: Upload the result line
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # 7.0.1
+        with:
+          name: compat-result-android-${{ matrix.target }}
+          path: ${{ runner.temp }}/compat-result/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Remove Artifactory credentials and the generated config
+        if: always()
+        run: |
+          rm -f ~/.npmrc ~/.yarnrc.yml
+          rm -rf "${RUNNER_TEMP}/compat"
+
+  ios:
+    needs: pack
+    runs-on: macos-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # for the Artifactory OIDC exchange below
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep this list in step with the android job.
+        target: [expo-52, expo-53, expo-54, expo-55, expo-56, expo-57, expo-58, expo-latest, bare-latest, bare-0.76.9, bare-0.83.6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the runner has an iOS toolchain
+        run: |
+          set -euo pipefail
+
+          for tool in xcodebuild pod plutil; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "::error::${tool} not found."
+              exit 1
+            fi
+          done
+
+          # We deliberately do not pin an Xcode version, so log the Xcode version
+          # in use. The Xcode version is the first thing to check when a build
+          # starts failing for no apparent reason.
+          echo "::notice::$(xcodebuild -version | tr '\n' ' ')"
+
+      - name: Artifactory OIDC Auth
+        uses: ./.github/actions/artifactory-oidc
+        with:
+          artifactory_url: ${{ vars.ARTIFACTORY_URL }}
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # 7.0.0
+        with:
+          node-version: "24.22.1"
+
+      - name: Download the RN SDK tarball
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # 8.0.1
+        with:
+          name: compat-sdk-tarball
+          path: ${{ runner.temp }}/sdk-tarball
+
+      - name: Build the app
+        id: build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: test/scripts/compat/run-cell.sh ios "$TARGET"
+
+      - name: Write a result line if the cell wrote none
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: test/scripts/compat/fallback-result.sh ios "$TARGET" "$BUILD_OUTCOME"
+
+      - name: Upload the result line
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # 7.0.1
+        with:
+          name: compat-result-ios-${{ matrix.target }}
+          path: ${{ runner.temp }}/compat-result/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Remove Artifactory credentials and the generated apps
+        if: always()
+        run: |
+          rm -f ~/.npmrc ~/.yarnrc.yml
+          rm -rf "${RUNNER_TEMP}/compat"
+
+  # Collects every cell's result line into one table in the job summary and
+  # one JSON artifact. Every cell writes a line, through the fallback step if
+  # needed, so a missing cell means its runner was lost or its checkout failed.
+  report:
+    needs: [pack, android, ios]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-x64
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: test/scripts/compat
+
+      - name: Download the result lines
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # 8.0.1
+        with:
+          pattern: compat-result-*
+          path: ${{ runner.temp }}/compat-result
+          merge-multiple: true
+
+      - name: Write the result matrix
+        run: test/scripts/compat/report.sh "${RUNNER_TEMP}/compat-result" "${RUNNER_TEMP}/compat-results.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the result matrix
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # 7.0.1
+        with:
+          name: compat-results
+          path: ${{ runner.temp }}/compat-results.json
+          if-no-files-found: error
+          retention-days: 30

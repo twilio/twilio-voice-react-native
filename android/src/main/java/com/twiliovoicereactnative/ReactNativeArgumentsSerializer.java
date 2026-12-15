@@ -248,36 +248,6 @@ class ReactNativeArgumentsSerializer {
     return null;
   }
 
-  public static WritableMap serializePromiseResolution(Object resolutionValue) {
-    return constructJSMap(
-      new Pair<>(CommonConstants.PromiseKeyStatus, CommonConstants.PromiseStatusValueResolved),
-      new Pair<>(CommonConstants.PromiseKeyValue, resolutionValue)
-    );
-  }
-
-  /**
-   * Coded errors are errors related to a backend error code.
-   */
-  public static WritableMap serializePromiseErrorWithCode(int code, String message) {
-    return constructJSMap(
-      new Pair<>(CommonConstants.PromiseKeyStatus, CommonConstants.PromiseStatusValueRejectedWithCode),
-      new Pair<>(CommonConstants.PromiseKeyErrorCode, code),
-      new Pair<>(CommonConstants.PromiseKeyErrorMessage, message)
-    );
-  }
-
-  /**
-   * Named errors are SDK-only errors that are not related to a backend error code.
-   * For example, InvalidStateError and InvalidArgumentError.
-   */
-  public static WritableMap serializePromiseErrorWithName(String name, String message) {
-    return constructJSMap(
-      new Pair<>(CommonConstants.PromiseKeyStatus, CommonConstants.PromiseStatusValueRejectedWithName),
-      new Pair<>(CommonConstants.PromiseKeyErrorName, name),
-      new Pair<>(CommonConstants.PromiseKeyErrorMessage, message)
-    );
-  }
-
   public static WritableArray serializeCallQualityWarnings(@NonNull Set<Call.CallQualityWarning> warnings) {
     WritableArray previousWarningsArray = Arguments.createArray();
     for (Call.CallQualityWarning warning : warnings) {

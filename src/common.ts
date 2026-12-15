@@ -6,26 +6,22 @@
  */
 
 import * as ReactNative from 'react-native';
+import { Constants } from './constants';
 import { InvalidStateError } from './error/InvalidStateError';
-import type { TwilioVoiceReactNative as TwilioVoiceReactNativeType } from './type/NativeModule';
+import spec from './specs/NativeTwilioVoiceReactNative';
+import type { Spec } from './specs/NativeTwilioVoiceReactNative';
 import { getExpoVersion } from './utility/expoVersion';
 import { settleNativePromise } from './utility/nativePromise';
-
-const nativeModule = ReactNative.NativeModules.TwilioVoiceReactNative as
-  | TwilioVoiceReactNativeType
-  | undefined;
 
 /**
  * An unresolved native module has to be reported here, with a cause.
  *
- * Casting it to the present type and carrying on left the first symptom as a
- * bare `TypeError` from the `Voice` constructor, naming a property rather than
- * the reason it was missing. `new NativeEventEmitter(undefined)` does not help
- * either: React Native raises its invariant on iOS but skips the branch for
- * `undefined` on Android, so Android stayed silent until something read off
- * the module.
+ * `TurboModuleRegistry.get` returns `null` when the native code is missing.
+ * Carrying on with `null` would leave the first symptom as a bare `TypeError`
+ * from the `Voice` constructor. That `TypeError` names a property rather than
+ * the reason the native module is missing.
  */
-if (typeof nativeModule === 'undefined') {
+if (spec == null) {
   throw new InvalidStateError(
     [
       'The TwilioVoiceReactNative native module could not be found. The',
@@ -44,11 +40,34 @@ if (typeof nativeModule === 'undefined') {
   );
 }
 
-export const NativeModule = nativeModule;
+export const NativeModule: Spec = spec;
 
-export const NativeEventEmitter = new ReactNative.NativeEventEmitter(
-  NativeModule
-);
+const codegenEmitterKeys = {
+  [Constants.ScopeVoice]: 'onVoiceEvent',
+  [Constants.ScopeCall]: 'onCallEvent',
+  [Constants.ScopeCallInvite]: 'onCallInviteEvent',
+  [Constants.ScopeCallMessage]: 'onCallMessageEvent',
+  [Constants.ScopePreflightTest]: 'onPreflightTestEvent',
+} as const;
+
+/**
+ * The Codegen emitters exist only on the New Architecture. On the legacy
+ * architecture, native code emits through `RCTDeviceEventEmitter` under the
+ * scope name.
+ */
+const codegenEmitters = typeof spec.onVoiceEvent === 'function' ? spec : null;
+
+export const NativeEventEmitter = {
+  addListener(
+    scope: keyof typeof codegenEmitterKeys,
+    listener: (event: any) => void
+  ) {
+    if (codegenEmitters) {
+      return codegenEmitters[codegenEmitterKeys[scope]](listener);
+    }
+    return ReactNative.DeviceEventEmitter.addListener(scope, listener);
+  },
+};
 
 export const Platform = ReactNative.Platform;
 
@@ -85,7 +104,7 @@ export function recordExpoVersion(): Promise<void> {
   if (typeof expoVersionPromise === 'undefined') {
     expoVersionPromise = (async () => {
       await settleNativePromise(
-        NativeModule.voice_setExpoVersion(getExpoVersion())
+        NativeModule.voice_setExpoVersion(getExpoVersion() ?? null)
       );
     })().catch(() => undefined);
   }

@@ -80,7 +80,10 @@ Follow the standard Android setup steps for using the Twilio Voice React Native 
   - The root `build.gradle`.
   - The app `build.gradle`.
 
-- Wiring required hooks and proxies into the following classes:
+- Setting up the launcher activity. On 1.9.0 and later, the SDK sets itself
+  up, and the launcher meta-data keys in `AndroidManifest.xml` replace the
+  `MainActivity` wiring. On 1.8.x and earlier, wire the proxies into the following
+  classes:
   - `MainApplication`
   - `MainActivity`
 

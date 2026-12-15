@@ -1,3 +1,4 @@
 {
-  "accessToken": "foobar"
+  "accessToken": "foobar",
+  "identity": "foobar"
 }

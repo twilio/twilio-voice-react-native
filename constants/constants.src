@@ -1,6 +1,6 @@
 // React Native Voice SDK
 ReactNativeVoiceSDK=react-native
-ReactNativeVoiceSDKVer=1.8.3-dev
+ReactNativeVoiceSDKVer=1.9.0-dev
 
 // Scope names
 ScopeVoice=scopeVoice
@@ -329,13 +329,4 @@ PreflightReportSelectedIceCandidatePairStats=selectedIceCandidatePairStats
 // Error codes
 ErrorCodeInvalidStateError=InvalidStateError
 ErrorCodeInvalidArgumentError=InvalidArgumentError
-
-// Native promise utilities
-PromiseKeyStatus=promiseKeyStatus
-PromiseStatusValueRejectedWithCode=promiseStatusValueRejectedWithCode
-PromiseKeyErrorCode=promiseKeyErrorCode
-PromiseStatusValueRejectedWithName=promiseStatusValueRejectedWithName
-PromiseKeyErrorName=promiseKeyErrorName
-PromiseKeyErrorMessage=promiseKeyErrorMessage
-PromiseStatusValueResolved=promiseStatusValueResolved
-PromiseKeyValue=promiseKeyValue
+ErrorCodeUnsupportedPlatformError=UnsupportedPlatformError

@@ -28,7 +28,10 @@ class CallInviteModuleProxy {
   ) {
     logger.debug(String.format(".getCallRecord(%s)", uuidStr));
 
-    final UUID uuid = UUID.fromString(uuidStr);
+    final UUID uuid = ModuleProxy.parseUuid(uuidStr, promise);
+    if (null == uuid) {
+      return;
+    }
 
     CallRecordDatabase.CallRecord callRecord = VoiceApplicationProxy
       .getCallRecordDatabase()
@@ -37,7 +40,7 @@ class CallInviteModuleProxy {
     if (null == callRecord || null == callRecord.getCallInvite()) {
       final String warningMsg = this.reactApplicationContext
         .getString(R.string.missing_callinvite_uuid, uuid);
-      promise.rejectWithName(CommonConstants.ErrorCodeInvalidArgumentError, warningMsg);
+      promise.rejectWithName(CommonConstants.ErrorCodeInvalidStateError, warningMsg);
       return;
     }
 
@@ -56,14 +59,14 @@ class CallInviteModuleProxy {
       callRecord.setCallAcceptedPromise(promise);
       callRecord.setIceOptions(iceOptions);
 
-      try {
-        VoiceApplicationProxy
-          .getVoiceServiceApi()
-          .acceptCall(callRecord);
-      } catch (SecurityException e) {
-        logger.error(e.toString());
-        promise.rejectWithCode(31401, e.getMessage());
-      }
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> {
+        try {
+          voiceServiceApi.acceptCall(callRecord);
+        } catch (SecurityException e) {
+          logger.error(e.toString());
+          promise.rejectWithCode(31401, e.getMessage());
+        }
+      });
     });
   }
 
@@ -77,9 +80,7 @@ class CallInviteModuleProxy {
       callRecord.setCallRejectedPromise(promise);
 
       // Send Event to service
-      VoiceApplicationProxy
-        .getVoiceServiceApi()
-        .rejectCall(callRecord);
+      VoiceApplicationProxy.withVoiceServiceApi(voiceServiceApi -> voiceServiceApi.rejectCall(callRecord));
     });
   }
 

@@ -3,8 +3,11 @@ import {
   createNativeCallMessageInfoSid,
   mockCallMessageNativeEvents,
 } from '../../__mocks__/CallMessage';
-import { OutgoingCallMessage } from '../../CallMessage/OutgoingCallMessage';
-import { NativeEventEmitter } from '../../common';
+import {
+  OutgoingCallMessage,
+  sendOutgoingCallMessage,
+} from '../../CallMessage/OutgoingCallMessage';
+import { NativeEventEmitter, setTimeout } from '../../common';
 import { Constants } from '../../constants';
 import type { NativeEventEmitter as MockNativeEventEmitterType } from '../../__mocks__/common';
 import type { NativeCallMessageEventType } from '../../type/CallMessage';
@@ -213,6 +216,28 @@ describe('OutgoingCallMessage class', () => {
 
             expect(listenerMock).toHaveBeenCalledTimes(0);
           });
+
+          it('removes the native subscription after the outcome', () => {
+            const outgoingCallMessage = new OutgoingCallMessage(
+              createNativeCallMessageInfoSid(voiceEventSid)
+            );
+            const listenerMock = jest.fn();
+            outgoingCallMessage.on(OutgoingCallMessageEvent, listenerMock);
+
+            MockNativeEventEmitter.emit(
+              Constants.ScopeCallMessage,
+              nativeEvent
+            );
+            MockNativeEventEmitter.emit(
+              Constants.ScopeCallMessage,
+              nativeEvent
+            );
+
+            expect(listenerMock).toHaveBeenCalledTimes(1);
+            expect(
+              MockNativeEventEmitter.listenerCount(Constants.ScopeCallMessage)
+            ).toBe(0);
+          });
         });
       }
     );
@@ -237,6 +262,106 @@ describe('OutgoingCallMessage class', () => {
         });
       }
     );
+  });
+});
+
+describe('sendOutgoingCallMessage', () => {
+  const MockSetTimeout = setTimeout as unknown as jest.Mock;
+  const { content, contentType, messageType } = createNativeCallMessageInfo();
+  const messageInfo = { content, contentType, messageType };
+  const { nativeEvent: sentEvent } = mockCallMessageNativeEvents.sent;
+
+  const flushHeldEvents = () => {
+    expect(MockSetTimeout).toHaveBeenCalledTimes(1);
+    MockSetTimeout.mock.calls[0][0]();
+  };
+
+  it('subscribes before the native send', async () => {
+    const sendNativeMessage = jest.fn(async () => {
+      expect(
+        MockNativeEventEmitter.listenerCount(Constants.ScopeCallMessage)
+      ).toBe(1);
+      return '456';
+    });
+
+    await sendOutgoingCallMessage(messageInfo, sendNativeMessage);
+
+    expect(sendNativeMessage).toHaveBeenCalledTimes(1);
+    expect(MockNativeEventEmitter.addListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the subscription and rethrows when the native send rejects', async () => {
+    const error = new Error('mock-send-error');
+
+    await expect(
+      sendOutgoingCallMessage(messageInfo, () => Promise.reject(error))
+    ).rejects.toBe(error);
+
+    expect(
+      MockNativeEventEmitter.listenerCount(Constants.ScopeCallMessage)
+    ).toBe(0);
+    expect(MockSetTimeout).not.toHaveBeenCalled();
+  });
+
+  it('resolves with the voiceEventSid from the native send', async () => {
+    const outgoingCallMessage = await sendOutgoingCallMessage(
+      messageInfo,
+      async () => '456'
+    );
+
+    expect(outgoingCallMessage).toBeInstanceOf(OutgoingCallMessage);
+    expect(outgoingCallMessage.getSid()).toBe('456');
+  });
+
+  it('holds an event emitted before the flush', async () => {
+    let resolveNativeSend: (voiceEventSid: string) => void = () => {};
+    const pending = sendOutgoingCallMessage(
+      messageInfo,
+      () =>
+        new Promise<string>((resolve) => {
+          resolveNativeSend = resolve;
+        })
+    );
+    MockNativeEventEmitter.emit(Constants.ScopeCallMessage, sentEvent);
+    resolveNativeSend('456');
+    const outgoingCallMessage = await pending;
+    const listenerMock = jest.fn();
+    outgoingCallMessage.on(OutgoingCallMessage.Event.Sent, listenerMock);
+
+    expect(listenerMock).not.toHaveBeenCalled();
+
+    flushHeldEvents();
+
+    expect(listenerMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards an event emitted after the flush', async () => {
+    const outgoingCallMessage = await sendOutgoingCallMessage(
+      messageInfo,
+      async () => '456'
+    );
+    const listenerMock = jest.fn();
+    outgoingCallMessage.on(OutgoingCallMessage.Event.Sent, listenerMock);
+    flushHeldEvents();
+
+    MockNativeEventEmitter.emit(Constants.ScopeCallMessage, sentEvent);
+
+    expect(listenerMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the subscription after the outcome', async () => {
+    const outgoingCallMessage = await sendOutgoingCallMessage(
+      messageInfo,
+      async () => '456'
+    );
+    outgoingCallMessage.on(OutgoingCallMessage.Event.Sent, jest.fn());
+    flushHeldEvents();
+
+    MockNativeEventEmitter.emit(Constants.ScopeCallMessage, sentEvent);
+
+    expect(
+      MockNativeEventEmitter.listenerCount(Constants.ScopeCallMessage)
+    ).toBe(0);
   });
 });
 

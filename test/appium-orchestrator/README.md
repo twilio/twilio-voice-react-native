@@ -79,6 +79,11 @@ Override the location with `IOS_APP`, or the derived-data directory with
 `suites` is an optional comma-separated list of suite ids; omit it to run all
 of them. Logs land in `test/results/`, which is gitignored.
 
+`process-killed-test` on Android runs `adb` to check that the kill left the
+package not stopped. The Android runner passes its own `adb` through the `ADB`
+environment variable. Without `ADB`, the orchestrator uses the `adb` on `PATH`.
+The check reports `skipped` when no `adb` is found.
+
 ### Credentials for scripted runs
 
 The runners source `test/e2e.env` if it exists and mint a fresh access token

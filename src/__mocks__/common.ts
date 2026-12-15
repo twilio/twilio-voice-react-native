@@ -10,43 +10,16 @@ import { createNativeAudioDevicesInfo } from './AudioDevice';
 import { createNativeCallInfo } from './Call';
 import { createNativeCallInviteInfo } from './CallInvite';
 import { createStatsReport } from './RTCStats';
-import { Constants } from '../constants';
 
-export function mockNativePromiseResolutionValue(value: any) {
-  return {
-    [Constants.PromiseKeyStatus]: Constants.PromiseStatusValueResolved as const,
-    [Constants.PromiseKeyValue]: value,
-  };
-}
-
-export function mockNativePromiseRejectionWithNameValue(
-  name:
-    | Constants.ErrorCodeInvalidArgumentError
-    | Constants.ErrorCodeInvalidStateError,
-  message: string
-) {
-  return {
-    [Constants.PromiseKeyStatus]:
-      Constants.PromiseStatusValueRejectedWithName as const,
-    [Constants.PromiseKeyErrorName]: name,
-    [Constants.PromiseKeyErrorMessage]: message,
-  };
-}
-
-export function mockNativePromiseRejectionWithCodeValue(
-  code: number,
-  message: string
-) {
-  return {
-    [Constants.PromiseKeyStatus]:
-      Constants.PromiseStatusValueRejectedWithCode as const,
-    [Constants.PromiseKeyErrorCode]: code,
-    [Constants.PromiseKeyErrorMessage]: message,
-  };
+/**
+ * Builds the `Error` that a native `reject(code, message)` produces.
+ */
+export function createNativeRejection(code: string, message: string) {
+  return Object.assign(new Error(message), { code });
 }
 
 function createMockWithResolvedValue(value: any) {
-  return jest.fn().mockResolvedValue(mockNativePromiseResolutionValue(value));
+  return jest.fn().mockResolvedValue(value);
 }
 
 export const NativeModule = {
@@ -55,14 +28,8 @@ export const NativeModule = {
    */
   call_disconnect: createMockWithResolvedValue(undefined),
   call_getStats: createMockWithResolvedValue(createStatsReport()),
-  call_hold: jest.fn((_uuid: Uuid, hold: boolean) =>
-    Promise.resolve(mockNativePromiseResolutionValue(hold))
-  ),
-  call_isMuted: createMockWithResolvedValue(false),
-  call_isOnHold: createMockWithResolvedValue(false),
-  call_mute: jest.fn((_uuid: Uuid, mute: boolean) =>
-    Promise.resolve(mockNativePromiseResolutionValue(mute))
-  ),
+  call_hold: jest.fn((_uuid: Uuid, hold: boolean) => Promise.resolve(hold)),
+  call_mute: jest.fn((_uuid: Uuid, mute: boolean) => Promise.resolve(mute)),
   call_postFeedback: createMockWithResolvedValue(undefined),
   call_sendDigits: createMockWithResolvedValue(undefined),
   call_sendMessage: createMockWithResolvedValue(
@@ -73,7 +40,6 @@ export const NativeModule = {
    * Call Invite Mocks
    */
   callInvite_accept: createMockWithResolvedValue(createNativeCallInfo()),
-  callInvite_isValid: createMockWithResolvedValue(false),
   callInvite_reject: createMockWithResolvedValue(undefined),
   callInvite_sendMessage: createMockWithResolvedValue(
     'mock-nativemodule-tracking-id'
@@ -111,7 +77,7 @@ export const NativeModule = {
   /**
    * PreflightTest mocks.
    */
-  preflightTest_flushEvents: jest.fn(),
+  preflightTest_flushEvents: createMockWithResolvedValue(undefined),
   preflightTest_getCallSid: jest.fn(),
   preflightTest_getEndTime: jest.fn(),
   preflightTest_getLatestSample: jest.fn(),
@@ -129,7 +95,12 @@ export class MockNativeEventEmitter extends EventEmitter {
       const spy = jest.fn(fn);
       super.addListener(event, spy, context);
       this.addListenerSpies.push([event, spy]);
-      return this;
+      // The real emitter returns a subscription, not the emitter.
+      return {
+        remove: jest.fn(() => {
+          this.removeListener(event, spy, context);
+        }),
+      } as unknown as this;
     }
   );
 
@@ -180,7 +151,7 @@ export const getExpoVersion = jest.fn().mockReturnValue('52.0.0');
 export const recordExpoVersion = jest.fn(() =>
   (async () => {
     await settleNativePromise(
-      NativeModule.voice_setExpoVersion(getExpoVersion())
+      NativeModule.voice_setExpoVersion(getExpoVersion() ?? null)
     );
   })().catch(() => undefined)
 );

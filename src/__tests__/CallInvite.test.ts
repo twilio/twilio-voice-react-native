@@ -4,8 +4,7 @@ import {
   createMockNativeCallInviteEvents,
 } from '../__mocks__/CallInvite';
 import {
-  mockNativePromiseRejectionWithCodeValue,
-  mockNativePromiseResolutionValue,
+  createNativeRejection,
   NativeEventEmitter as MockNativeEventEmitterType,
 } from '../__mocks__/common';
 import { Call } from '../Call';
@@ -36,6 +35,13 @@ jest.mock('../error/InvalidStateError', () => ({
 }));
 jest.mock('../CallMessage/OutgoingCallMessage', () => ({
   OutgoingCallMessage: (MockOutgoingCallMessage = jest.fn()),
+  sendOutgoingCallMessage: jest.fn(
+    async (messageInfo: object, sendNativeMessage: () => Promise<string>) =>
+      new MockOutgoingCallMessage({
+        ...messageInfo,
+        voiceEventSid: await sendNativeMessage(),
+      })
+  ),
 }));
 
 beforeEach(() => {
@@ -300,14 +306,11 @@ describe('CallInvite class', () => {
         CallInvite.State.Pending
       );
 
-      const errorPayload = mockNativePromiseRejectionWithCodeValue(
-        31401,
-        'Missing permissions.'
-      );
-
       jest
         .mocked(NativeModule.callInvite_accept)
-        .mockResolvedValueOnce(errorPayload);
+        .mockRejectedValueOnce(
+          createNativeRejection('31401', 'Missing permissions.')
+        );
 
       expect.assertions(1);
       await callPromise.accept(acceptOptions).catch((error) => {
@@ -382,7 +385,7 @@ describe('CallInvite class', () => {
 
       expect(MockNativeModule.callInvite_accept).not.toHaveBeenCalled();
 
-      settle(mockNativePromiseResolutionValue(undefined));
+      settle(undefined);
       await acceptPromise;
 
       expect(MockNativeModule.callInvite_accept).toHaveBeenCalledTimes(1);
@@ -404,11 +407,8 @@ describe('CallInvite class', () => {
     it('accepts when the expo version binding rejects with a code', async () => {
       jest
         .mocked(MockNativeModule.voice_setExpoVersion)
-        .mockResolvedValueOnce(
-          mockNativePromiseRejectionWithCodeValue(
-            31401,
-            'mock expo version failure'
-          )
+        .mockRejectedValueOnce(
+          createNativeRejection('31401', 'mock expo version failure')
         );
 
       await new CallInvite(
@@ -592,23 +592,16 @@ describe('CallInvite class', () => {
   });
 
   describe('.isValid()', () => {
-    it('invokes the native module', async () => {
-      await new CallInvite(
+    it('resolves true without invoking the native module', async () => {
+      const isValid = await new CallInvite(
         createNativeCallInviteInfo(),
         CallInvite.State.Pending
       ).isValid();
-      expect(
-        jest.mocked(MockNativeModule.callInvite_isValid).mock.calls
-      ).toEqual([[createNativeCallInviteInfo().uuid]]);
-    });
 
-    it('returns a Promise<boolean>', async () => {
-      expect(
-        typeof (await new CallInvite(
-          createNativeCallInviteInfo(),
-          CallInvite.State.Pending
-        ).isValid())
-      ).toBe('boolean');
+      expect(isValid).toBe(true);
+      Object.values(MockNativeModule).forEach((nativeMethod) => {
+        expect(nativeMethod).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -686,7 +679,7 @@ describe('CallInvite class', () => {
         });
 
         expect(
-          jest.mocked(MockNativeModule.call_sendMessage).mock.calls
+          jest.mocked(MockNativeModule.callInvite_sendMessage).mock.calls
         ).toEqual([
           [
             'mock-nativecallinviteinfo-uuid',
@@ -708,10 +701,11 @@ describe('CallInvite class', () => {
         });
 
         expect(
-          jest.mocked(MockNativeModule.call_sendMessage).mock.calls
+          jest.mocked(MockNativeModule.callInvite_sendMessage).mock.calls
         ).toEqual([
           ['mock-nativecallinviteinfo-uuid', 'foo', contentType, messageType],
         ]);
+        expect(MockNativeModule.call_sendMessage).not.toHaveBeenCalled();
       });
     });
 
@@ -762,42 +756,6 @@ describe('CallInvite class', () => {
         const [[processedContent]] = MockOutgoingCallMessage.mock.calls;
         expect(processedContent.content).toStrictEqual(JSON.stringify(content));
       });
-    });
-
-    it('invokes callInvite_sendMessage on android', async () => {
-      jest.spyOn(Platform, 'OS', 'get').mockReturnValueOnce('android');
-
-      await new CallInvite(
-        createNativeCallInviteInfo(),
-        CallInvite.State.Pending
-      ).sendMessage({
-        content: 'foo',
-        contentType,
-        messageType,
-      });
-
-      expect(
-        jest.mocked(MockNativeModule.callInvite_sendMessage).mock.calls
-      ).toEqual([
-        ['mock-nativecallinviteinfo-uuid', 'foo', contentType, messageType],
-      ]);
-    });
-
-    it('invokes call_sendMessage on ios', async () => {
-      jest.spyOn(Platform, 'OS', 'get').mockReturnValueOnce('ios');
-
-      await new CallInvite(
-        createNativeCallInviteInfo(),
-        CallInvite.State.Pending
-      ).sendMessage({
-        content: 'foo',
-        contentType,
-        messageType,
-      });
-
-      expect(jest.mocked(MockNativeModule.call_sendMessage).mock.calls).toEqual(
-        [['mock-nativecallinviteinfo-uuid', 'foo', contentType, messageType]]
-      );
     });
   });
 

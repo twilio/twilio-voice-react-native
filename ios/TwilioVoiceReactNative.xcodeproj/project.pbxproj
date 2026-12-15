@@ -7,11 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		6E0C49172E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.m */; };
-		6EE3FDD42ECC45DD000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.m in Sources */ = {isa = PBXBuildFile; fileRef = 6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.m */; };
+		6E0C49172E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.mm in Sources */ = {isa = PBXBuildFile; fileRef = 6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.mm */; };
+		6EE3FDD42ECC45DD000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.mm in Sources */ = {isa = PBXBuildFile; fileRef = 6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.mm */; };
 		8F19C42D2683AE0200F765F1 /* TwilioVoicePushRegistry.m in Sources */ = {isa = PBXBuildFile; fileRef = 8F19C42C2683AE0200F765F1 /* TwilioVoicePushRegistry.m */; };
-		8FC9E80D2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.m in Sources */ = {isa = PBXBuildFile; fileRef = 8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.m */; };
-		8FC9E80F2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.m in Sources */ = {isa = PBXBuildFile; fileRef = 8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.m */; };
+		8FC9E80D2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.mm */; };
+		8FC9E80F2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -28,17 +28,17 @@
 
 /* Begin PBXFileReference section */
 		134814201AA4EA6300B7C361 /* libTwilioVoiceReactNative.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libTwilioVoiceReactNative.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TwilioVoiceReactNative+PreflightTest.m"; sourceTree = "<group>"; };
-		6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TwilioVoiceReactNative+PromiseAdapter.m"; sourceTree = "<group>"; };
+		6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "TwilioVoiceReactNative+PreflightTest.mm"; sourceTree = "<group>"; };
+		6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "TwilioVoiceReactNative+PromiseAdapter.mm"; sourceTree = "<group>"; };
 		8F19C42B2683AE0200F765F1 /* TwilioVoicePushRegistry.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TwilioVoicePushRegistry.h; sourceTree = "<group>"; };
 		8F19C42C2683AE0200F765F1 /* TwilioVoicePushRegistry.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TwilioVoicePushRegistry.m; sourceTree = "<group>"; };
-		8F5ED22E268D428F00572F00 /* TwilioVoiceReactNative+CallKit.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TwilioVoiceReactNative+CallKit.m"; sourceTree = "<group>"; };
+		8F5ED22E268D428F00572F00 /* TwilioVoiceReactNative+CallKit.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "TwilioVoiceReactNative+CallKit.mm"; sourceTree = "<group>"; };
 		8F78B80726A100C4007AE617 /* TwilioVoiceReactNativeConstants.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TwilioVoiceReactNativeConstants.h; sourceTree = "<group>"; };
 		8F9DA21A281A0EE900EBB341 /* TwilioVoiceStatsReport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TwilioVoiceStatsReport.h; sourceTree = "<group>"; };
-		8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "TwilioVoiceReactNative+CallInvite.m"; sourceTree = "<group>"; };
-		8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "TwilioVoiceReactNative+CallMessage.m"; sourceTree = "<group>"; };
+		8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = "TwilioVoiceReactNative+CallInvite.mm"; sourceTree = "<group>"; };
+		8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = "TwilioVoiceReactNative+CallMessage.mm"; sourceTree = "<group>"; };
 		B3E7B5881CC2AC0600A0062D /* TwilioVoiceReactNative.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TwilioVoiceReactNative.h; sourceTree = "<group>"; };
-		B3E7B5891CC2AC0600A0062D /* TwilioVoiceReactNative.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TwilioVoiceReactNative.m; sourceTree = "<group>"; };
+		B3E7B5891CC2AC0600A0062D /* TwilioVoiceReactNative.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = TwilioVoiceReactNative.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,15 +67,15 @@
 				8F19C42B2683AE0200F765F1 /* TwilioVoicePushRegistry.h */,
 				8F19C42C2683AE0200F765F1 /* TwilioVoicePushRegistry.m */,
 				B3E7B5881CC2AC0600A0062D /* TwilioVoiceReactNative.h */,
-				B3E7B5891CC2AC0600A0062D /* TwilioVoiceReactNative.m */,
-				8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.m */,
-				8F5ED22E268D428F00572F00 /* TwilioVoiceReactNative+CallKit.m */,
-				8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.m */,
-				6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.m */,
+				B3E7B5891CC2AC0600A0062D /* TwilioVoiceReactNative.mm */,
+				8FC9E80C2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.mm */,
+				8F5ED22E268D428F00572F00 /* TwilioVoiceReactNative+CallKit.mm */,
+				8FC9E80E2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.mm */,
+				6EE3FDD32ECC45CE000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.mm */,
 				8F78B80726A100C4007AE617 /* TwilioVoiceReactNativeConstants.h */,
 				134814211AA4EA7D00B7C361 /* Products */,
 				8F53CB6826794330002F8D61 /* Frameworks */,
-				6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.m */,
+				6E0C49162E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.mm */,
 			);
 			sourceTree = "<group>";
 		};
@@ -151,10 +151,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8FC9E80F2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.m in Sources */,
-				6EE3FDD42ECC45DD000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.m in Sources */,
-				6E0C49172E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.m in Sources */,
-				8FC9E80D2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.m in Sources */,
+				8FC9E80F2B74A57800F5D778 /* TwilioVoiceReactNative+CallMessage.mm in Sources */,
+				6EE3FDD42ECC45DD000FC4EC /* TwilioVoiceReactNative+PromiseAdapter.mm in Sources */,
+				6E0C49172E5F013000EA5CEB /* TwilioVoiceReactNative+PreflightTest.mm in Sources */,
+				8FC9E80D2B74A4A100F5D778 /* TwilioVoiceReactNative+CallInvite.mm in Sources */,
 				8F19C42D2683AE0200F765F1 /* TwilioVoicePushRegistry.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

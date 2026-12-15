@@ -29,6 +29,13 @@ jest.mock('../error/utility', () => {
 jest.mock('../CallMessage/OutgoingCallMessage', () => {
   return {
     OutgoingCallMessage: (MockOutgoingCallMessage = jest.fn()),
+    sendOutgoingCallMessage: jest.fn(
+      async (messageInfo: object, sendNativeMessage: () => Promise<string>) =>
+        new MockOutgoingCallMessage({
+          ...messageInfo,
+          voiceEventSid: await sendNativeMessage(),
+        })
+    ),
   };
 });
 

@@ -72,6 +72,33 @@ const STATS_REPORT_TYPES = {
 } as const;
 
 /**
+ * Controls that reach native without a JS state check, called on an ended call.
+ * By the time JS handles `Call.Event.Disconnected`, both native layers have
+ * removed the call, so each control rejects with an `InvalidStateError`.
+ */
+const ENDED_CALL_CONTROLS: Array<[string, (call: Call) => Promise<unknown>]> = [
+  ['call.mute(true)', (call) => call.mute(true)],
+  ['call.hold(true)', (call) => call.hold(true)],
+  ["call.sendDigits('1')", (call) => call.sendDigits('1')],
+];
+
+/**
+ * Asserts that every control in `ENDED_CALL_CONTROLS` rejects with an
+ * `InvalidStateError`.
+ */
+const assertEndedCallControlsReject = async (call: Call) => {
+  for (const [label, control] of ENDED_CALL_CONTROLS) {
+    const result = await safelySettlePromise(control(call));
+
+    expect(result.status, `${label} after disconnect`).toBe('rejected');
+    expect(
+      result.status === 'rejected' ? result.error : undefined,
+      `${label} rejection reason`
+    ).toBeInstanceOf(TwilioErrors.InvalidStateError);
+  }
+};
+
+/**
  * What the steps run against.
  *
  * `voice` is carried alongside `call` because the audio device surface hangs
@@ -452,6 +479,28 @@ export const useCallControlsTest: UseTestSuite = (
           });
         }
       }
+    }
+
+    // Runs however the call ended, but only once the call has ended.
+    if (call.getState() === Call.State.Disconnected) {
+      const endedCallResult = await safelySettlePromise(
+        assertEndedCallControlsReject(call)
+      );
+      results.push(
+        endedCallResult.status === 'rejected'
+          ? {
+              step: 'controls-after-disconnect',
+              outcome: 'failed',
+              note: describeError(endedCallResult.error),
+            }
+          : { step: 'controls-after-disconnect', outcome: 'passed' }
+      );
+    } else {
+      results.push({
+        step: 'controls-after-disconnect',
+        outcome: 'skipped',
+        note: 'the call did not reach Call.State.Disconnected',
+      });
     }
 
     const { failed, blocked } = summarizeResults(results, log);

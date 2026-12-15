@@ -6,9 +6,27 @@ import { writeFileSync } from 'node:fs';
 
 /**
  * @import { TestOrchestratorSetup } from './setup.mjs'
+ * @import { ProcessKilledRun } from '../utilities/process-killed-run.mjs'
+ * @import { BackgroundedRun } from '../utilities/backgrounded-run.mjs'
  */
 import { getEnv, setupTestOrchestrator } from './setup.mjs';
+import {
+  backgroundAndHandleIncomingCall,
+  createBackgroundedRun,
+  finishBackgroundedRun,
+} from '../utilities/backgrounded-run.mjs';
+import {
+  appIdOf,
+  hideKeyboardIfPresent,
+  parseOrchestratorCommand,
+} from '../utilities/harness-ui.mjs';
+import {
+  createProcessKilledRun,
+  finishProcessKilledRun,
+  killAndAnswerIncomingCall,
+} from '../utilities/process-killed-run.mjs';
 import { safelySettlePromise } from '../utilities/safely-settle-promise.mjs';
+import { typeVerified } from '../utilities/type-verified.mjs';
 
 /**
  * Suites implemented by the harness app, and whether the orchestrator can drive
@@ -22,7 +40,13 @@ import { safelySettlePromise } from '../utilities/safely-settle-promise.mjs';
  * reported as `Not run`. Why a suite was not run depends on the environment,
  * so the caller explains it rather than this list.
  *
+ * `needs` names what the orchestrator must provide while the suite runs. A
+ * suite that needs `callPlacement` in a run that cannot place calls is
+ * reported as `Blocked` without being started.
+ *
  * Keep in step with the `suites` record in the harness app's `src/app/index.tsx`.
+ *
+ * @type {Array<{ id: string, kind: 'automated' | 'blocked' | 'manual', needs?: Array<'callPlacement'> }>}
  */
 const SUITES = [
   { id: 'voice-api-test', kind: 'automated' },
@@ -34,6 +58,11 @@ const SUITES = [
   { id: 'call-message-test', kind: 'automated' },
   { id: 'preflight-test', kind: 'automated' },
   { id: 'ice-test', kind: 'automated' },
+  { id: 'incoming-call-test-basic-ci', kind: 'automated', needs: ['callPlacement'] },
+  { id: 'turbomodule-test', kind: 'automated' },
+  { id: 'turbomodule-incoming-test', kind: 'automated', needs: ['callPlacement'] },
+  { id: 'process-killed-test', kind: 'automated', needs: ['callPlacement'] },
+  { id: 'backgrounded-call-test', kind: 'automated', needs: ['callPlacement'] },
   { id: 'incoming-ice-test', kind: 'blocked' },
   { id: 'quality-warnings-test', kind: 'blocked' },
   { id: 'incoming-call-test-manual', kind: 'manual' },
@@ -59,63 +88,54 @@ const SUITE_TIMEOUT_MS = parseInt(process.env.SUITE_TIMEOUT_MS || '', 10) || 600
  * @param {TestOrchestratorSetup['driver']} driver
  */
 async function restartApp(driver) {
-  // `capabilities` is what the server returned and `requestedCapabilities` is
-  // what the session asked for. The returned set wins where it carries the
-  // identifier, and the requested set fills the gap when Sauce Labs does not
-  // echo the identifier back. A missing identifier fails every suite in the
-  // run, because `restartApp` runs before each one.
-  const caps = /** @type {Record<string, any>} */ ({
-    ...(driver.requestedCapabilities || {}),
-    ...(driver.capabilities || {}),
-  });
-  const appId =
-    caps['appium:appPackage'] ||
-    caps.appPackage ||
-    caps['appium:bundleId'] ||
-    caps.bundleId;
-
-  if (!appId) {
-    throw new Error('cannot restart the app: no appPackage or bundleId capability');
-  }
+  // A missing identifier fails every suite in the run, because `restartApp`
+  // runs before each one.
+  const appId = appIdOf(driver);
 
   await driver.terminateApp(appId);
   await driver.activateApp(appId);
 }
 
 /**
- * Hide the software keyboard, ignoring the case where none is shown.
+ * Act on the commands of a suite that needs call placement.
  *
- * @param {TestOrchestratorSetup['driver']} driver
+ * `kill-and-answer-incoming-call` is only for `process-killed-test`, and the
+ * `background-and-...` commands are only for `backgrounded-call-test`. Each of
+ * those suites passes the run that collects its results.
+ *
+ * @param {string} suiteId
+ * @param {TestOrchestratorSetup} setup
+ * @param {{ processKilledRun?: ProcessKilledRun, backgroundedRun?: BackgroundedRun }} runs
+ * @returns {(command: string, sequence: number) => Promise<void>}
  */
-async function hideKeyboardIfPresent(driver) {
-  try {
-    if (!(await driver.isKeyboardShown())) {
-      return;
-    }
-
-    if (driver.isIOS) {
-      // The generic hideKeyboard always fails on iOS with "Did not know how to
-      // dismiss the keyboard", and webdriverio retries it three times, so each
-      // call site costs about fifteen seconds. The harness inputs have no
-      // return key and no accessory bar, so name the dismiss keys explicitly
-      // and tap outside the keyboard if none of them exist.
-      try {
-        await driver.execute('mobile: hideKeyboard', {
-          keys: ['Done', 'Return', 'return', 'Dismiss'],
-        });
-        return;
-      } catch {
-        const { width } = await driver.getWindowSize();
-        await driver.execute('mobile: tap', { x: Math.floor(width / 2), y: 80 });
-        return;
-      }
-    }
-
-    await driver.hideKeyboard();
-  } catch {
-    // Not all drivers implement this, and "no keyboard" is not an error here.
+const callPlacementCommandHandler = (suiteId, setup, { processKilledRun, backgroundedRun }) => async (command, sequence) => {
+  if (command === 'kill-and-answer-incoming-call' && processKilledRun) {
+    await killAndAnswerIncomingCall(setup, processKilledRun, sequence);
+    return;
   }
-}
+
+  if (command === 'background-and-answer-incoming-call' && backgroundedRun) {
+    await backgroundAndHandleIncomingCall(setup, backgroundedRun, 'answer');
+    return;
+  }
+
+  if (command === 'background-and-decline-incoming-call' && backgroundedRun) {
+    await backgroundAndHandleIncomingCall(setup, backgroundedRun, 'decline');
+    return;
+  }
+
+  if (command !== 'place-incoming-call') {
+    throw new Error(`${suiteId} sent an unknown orchestrator command "${command}"`);
+  }
+
+  const { callPlacement } = setup;
+  if (!('placeIncomingCall' in callPlacement)) {
+    throw new Error(`${suiteId} asked for a call, but ${callPlacement.reason}`);
+  }
+
+  const callSid = await callPlacement.placeIncomingCall();
+  console.log(`${suiteId}: placed incoming call ${callSid}`);
+};
 
 /**
  * Drive one suite to completion.
@@ -124,10 +144,13 @@ async function hideKeyboardIfPresent(driver) {
  * @param {TestOrchestratorSetup['driver']} driver
  * @param {TestOrchestratorSetup['testElements']} testElements
  * @param {string} suiteId
+ * @param {((command: string, sequence: number) => Promise<void>) | undefined} onCommand Acts on
+ * the suite's orchestrator commands. Omit for a suite that sends none, so its
+ * run reads no extra element.
  */
-async function runSuite(accessToken, driver, testElements, suiteId) {
+async function runSuite(accessToken, driver, testElements, suiteId, onCommand) {
   await testElements.textInput.token.waitForExist({ timeout: 30000, interval: 1000 });
-  await testElements.textInput.token.setValue(accessToken, { mask: true });
+  await typeVerified(driver, testElements.textInput.token, accessToken, { secure: true });
 
   /**
    * Dismiss the keyboard between fields.
@@ -141,7 +164,7 @@ async function runSuite(accessToken, driver, testElements, suiteId) {
   await hideKeyboardIfPresent(driver);
 
   await testElements.textInput.testSuiteId.waitForExist({ timeout: 10000, interval: 500 });
-  await testElements.textInput.testSuiteId.setValue(suiteId);
+  await typeVerified(driver, testElements.textInput.testSuiteId, suiteId);
 
   await hideKeyboardIfPresent(driver);
 
@@ -159,10 +182,48 @@ async function runSuite(accessToken, driver, testElements, suiteId) {
     { timeout: 15000, interval: 500, timeoutMsg: `${suiteId} never left not-started` }
   );
 
+  // The harness numbers its commands from 1 in every runtime, and the app is
+  // restarted before each suite.
+  let lastSequence = 0;
+
+  // A failed command ends the wait at once rather than being retried by
+  // `waitUntil` until the suite timeout, and is thrown once the wait ends. A
+  // failed read of the element is not a failed command, so `waitUntil` retries
+  // the read on the next poll.
+  /** @type {unknown} */
+  let commandError;
+
   await driver.waitUntil(
-    async () => TERMINAL.includes(await testElements.text.testSuiteStatus.getText()),
+    async () => {
+      if (TERMINAL.includes(await testElements.text.testSuiteStatus.getText())) {
+        return true;
+      }
+
+      if (!onCommand) {
+        return false;
+      }
+
+      const commandText = await testElements.text.orchestratorCommand.getText();
+
+      try {
+        const parsed = parseOrchestratorCommand(commandText);
+        if (parsed && parsed.sequence > lastSequence) {
+          lastSequence = parsed.sequence;
+          await onCommand(parsed.command, parsed.sequence);
+        }
+      } catch (error) {
+        commandError = error;
+        return true;
+      }
+
+      return false;
+    },
     { timeout: SUITE_TIMEOUT_MS, interval: 2000, timeoutMsg: `${suiteId} timed out` }
   );
+
+  if (commandError) {
+    throw commandError;
+  }
 
   const finalStatus = await testElements.text.testSuiteStatus.getText();
   if (finalStatus === 'failure') {
@@ -212,6 +273,46 @@ async function failingSteps(testElements) {
   } catch (error) {
     return `could not read the on-screen log: ${String(error)}`;
   }
+}
+
+/**
+ * The result of a suite whose run the orchestrator checks after the suite,
+ * such as `process-killed-test`. The run fails when the native event order
+ * check fails, even if the harness reported success.
+ *
+ * @template {{ reason: string | null }} C
+ * @param {string} id
+ * @param {TestOrchestratorSetup} setup
+ * @param {import('../utilities/safely-settle-promise.mjs').PromiseResult<string, any>} outcome
+ * @param {number} seconds
+ * @param {(options: { harnessStatus: string, harnessDetail: string, resultsDir?: string }) => Promise<C>} finish
+ * @param {(checked: C) => string[]} orderFailures
+ */
+async function checkedRunResult(id, setup, outcome, seconds, finish, orderFailures) {
+  const { testElements } = setup;
+  const status = await safelySettlePromise(testElements.text.testSuiteStatus.getText());
+  const output = await safelySettlePromise(testElements.text.testSuiteOutput.getText());
+
+  const checked = await finish({
+    harnessStatus: status.status === 'resolved' ? status.value : 'unknown',
+    harnessDetail: output.status === 'resolved' ? output.value : '',
+    resultsDir: process.env.RESULTS_DIR,
+  });
+
+  if (checked.reason === null) {
+    return { id, status: 'Pass', seconds, ...checked };
+  }
+  if (outcome.status === 'resolved' && outcome.value === 'blocked') {
+    return { id, status: 'Blocked', detail: checked.reason, seconds, ...checked };
+  }
+
+  const detail =
+    outcome.status === 'rejected'
+      ? String(outcome.error?.message || outcome.error)
+      : checked.reason === 'order'
+        ? `native event order: ${orderFailures(checked).join('; ')}`
+        : checked.reason;
+  return { id, status: 'Fail', detail, seconds, ...checked };
 }
 
 /**
@@ -274,9 +375,10 @@ const main = async () => {
     return 1;
   }
 
-  const { accessToken, driver, testElements } = setupResult.value;
+  const setup = setupResult.value;
+  const { accessToken, callPlacement, driver, testElements } = setup;
 
-  /** @type {Array<{ id: string, status: string, detail?: string, seconds?: number }>} */
+  /** @type {Array<{ id: string, status: string, detail?: string, seconds?: number, [key: string]: unknown }>} */
   const results = [];
 
   for (const suite of SUITES) {
@@ -289,6 +391,18 @@ const main = async () => {
       continue;
     }
 
+    const needsCallPlacement = suite.needs?.includes('callPlacement') ?? false;
+
+    if (needsCallPlacement && 'reason' in callPlacement) {
+      results.push({ id: suite.id, status: 'Blocked', detail: callPlacement.reason });
+      continue;
+    }
+
+    const processKilledRun =
+      suite.id === 'process-killed-test' ? createProcessKilledRun() : undefined;
+    const backgroundedRun =
+      suite.id === 'backgrounded-call-test' ? createBackgroundedRun() : undefined;
+
     const started = Date.now();
     const restart = await safelySettlePromise(restartApp(driver));
     if (restart.status === 'rejected') {
@@ -297,11 +411,44 @@ const main = async () => {
     }
 
     const outcome = await safelySettlePromise(
-      runSuite(accessToken, driver, testElements, suite.id)
+      runSuite(
+        accessToken,
+        driver,
+        testElements,
+        suite.id,
+        needsCallPlacement
+          ? callPlacementCommandHandler(suite.id, setup, { processKilledRun, backgroundedRun })
+          : undefined
+      )
     );
     const seconds = Math.round((Date.now() - started) / 1000);
 
-    if (outcome.status === 'rejected') {
+    if (processKilledRun) {
+      results.push(
+        await checkedRunResult(
+          suite.id,
+          setup,
+          outcome,
+          seconds,
+          (options) => finishProcessKilledRun(setup, processKilledRun, options),
+          (checked) => checked.nativeOrder?.failures ?? []
+        )
+      );
+    } else if (backgroundedRun) {
+      results.push(
+        await checkedRunResult(
+          suite.id,
+          setup,
+          outcome,
+          seconds,
+          (options) => finishBackgroundedRun(setup, backgroundedRun, options),
+          (checked) =>
+            checked.nativeOrder.flatMap(({ action, failures }) =>
+              failures.map((failure) => `${action}: ${failure}`)
+            )
+        )
+      );
+    } else if (outcome.status === 'rejected') {
       results.push({
         id: suite.id,
         status: 'Fail',

@@ -1,6 +1,6 @@
 {
   "name": "@twilio/voice-react-native-sdk",
-  "version": "1.8.3-dev",
+  "version": "1.9.0-dev",
   "description": "Twilio Voice React Native SDK",
   "main": "lib/commonjs/index",
   "module": "lib/module/index",
@@ -18,7 +18,6 @@
     "!android/build",
     "!ios/build",
     "!**/__tests__",
-    "!**/__fixtures__",
     "!**/__mocks__",
     "app.plugin.js",
     "plugin"
@@ -36,12 +35,14 @@
     "check:test": "jest",
     "check:type": "tsc --noEmit",
     "check:api": "git diff --exit-code src/error/generated.ts api/",
-    "check": "yarn run build:constants && yarn run build:errors && yarn run build:docs && yarn run check:api && yarn run check:linking && yarn run check:type && yarn run check:type:apps && yarn run check:lint && yarn run check:test --coverage",
+    "check:codegen": "node node_modules/react-native/scripts/generate-codegen-artifacts.js -p . -t all -o build/codegen",
+    "check": "yarn run build:constants && yarn run build:errors && yarn run build:docs && yarn run check:api && yarn run check:linking && yarn run check:podspec && yarn run check:codegen && yarn run check:type && yarn run check:type:apps && yarn run check:lint && yarn run check:test --coverage",
     "pods": "cd test/app && pod-install --quiet",
     "prepare": "yarn run build:constants && bob build",
     "test": "jest",
     "check:type:apps": "yarn --cwd test/expo tsc --noEmit && yarn --cwd test/appium-harness tsc --noEmit",
-    "check:linking": "node ./test/scripts/check-linking.mjs"
+    "check:linking": "node ./test/scripts/check-linking.mjs",
+    "check:podspec": "node ./test/scripts/check-podspec-source.mjs"
   },
   "keywords": [
     "react-native",
@@ -82,8 +83,8 @@
     "metro-react-native-babel-preset": "0.76.8",
     "pod-install": "^0.1.0",
     "prettier": "^2.0.5",
-    "react": "18.2.0",
-    "react-native": "0.72.9",
+    "react": "18.3.1",
+    "react-native": "0.76.9",
     "react-native-builder-bob": "^0.18.0",
     "twilio": "^4.21.0",
     "typescript": "^5.9.3"
@@ -91,7 +92,7 @@
   "peerDependencies": {
     "expo": "*",
     "react": "*",
-    "react-native": "*"
+    "react-native": ">=0.76"
   },
   "peerDependenciesMeta": {
     "expo": {
@@ -183,6 +184,14 @@
         }
       ]
     ]
+  },
+  "codegenConfig": {
+    "name": "TwilioVoiceReactNativeSpec",
+    "type": "modules",
+    "jsSrcsDir": "src/specs",
+    "android": {
+      "javaPackageName": "com.twiliovoicereactnative"
+    }
   },
   "dependencies": {
     "@twilio/voice-errors": "1.8.0",

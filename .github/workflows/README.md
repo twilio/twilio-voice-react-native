@@ -30,3 +30,20 @@ CI calls two RN Service actions.
   with. The `e2e-credentials` action calls it with a ttl of 3600 seconds.
 
 A job that calls the RN Service needs `permissions: id-token: write`.
+
+## Release gate
+
+Release publishes only a commit that already passed CI. The steps are:
+
+1. Run Prepare Release. Prepare Release pushes a `release/<version>` branch
+   whose head is the built commit. Then the `dispatch-ci` job dispatches CI on
+   that branch. The `GITHUB_TOKEN` push starts no push run, so the dispatch is
+   what starts CI.
+2. Wait for that CI run to pass. If the dispatch failed, dispatch CI on the
+   `release/<version>` branch by hand.
+3. Dispatch Release on the same branch.
+
+The `verify-ci` job in `release.yml` fails unless a dispatched CI run passed
+`e2e-required` on the exact commit that Release publishes. A failed `verify-ci`
+job skips `deploy` and every job after `deploy`. A dry run goes through the
+same gate.

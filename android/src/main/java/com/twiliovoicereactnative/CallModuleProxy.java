@@ -74,7 +74,10 @@ class CallModuleProxy {
   ) {
     logger.debug(String.format(".getCallRecord(%s)", uuidStr));
 
-    final UUID uuid = UUID.fromString(uuidStr);
+    final UUID uuid = ModuleProxy.parseUuid(uuidStr, promise);
+    if (null == uuid) {
+      return;
+    }
 
     final CallRecordDatabase.CallRecord callRecord = VoiceApplicationProxy
       .getCallRecordDatabase()
@@ -83,48 +86,13 @@ class CallModuleProxy {
     if (null == callRecord || null == callRecord.getVoiceCall()) {
       final String warningMsg = this.reactApplicationContext
         .getString(R.string.missing_call_uuid, uuid);
-      promise.rejectWithName(CommonConstants.ErrorCodeInvalidArgumentError, warningMsg);
+      promise.rejectWithName(CommonConstants.ErrorCodeInvalidStateError, warningMsg);
       return;
     }
 
     mainHandler.post(() -> {
       logger.debug(".getCallRecord() > runnable");
       onSuccess.accept(callRecord);
-    });
-  }
-
-  public void getState(String uuid, ModuleProxy.UniversalPromise promise) {
-    logger.debug(".getState()");
-
-    getCallRecord(uuid, promise, (callRecord) -> {
-      final String state = callRecord
-        .getVoiceCall()
-        .getState()
-        .toString()
-        .toLowerCase();
-      promise.resolve(state);
-    });
-  }
-
-  public void isMuted(String uuid, ModuleProxy.UniversalPromise promise) {
-    logger.debug(".isMuted()");
-
-    getCallRecord(uuid, promise, (callRecord) -> {
-      final boolean isMuted = callRecord
-        .getVoiceCall()
-        .isMuted();
-      promise.resolve(isMuted);
-    });
-  }
-
-  public void isOnHold(String uuid, ModuleProxy.UniversalPromise promise) {
-    logger.debug(".isOnHold()");
-
-    getCallRecord(uuid, promise, (callRecord) -> {
-      final boolean isOnHold = callRecord
-        .getVoiceCall()
-        .isOnHold();
-      promise.resolve(isOnHold);
     });
   }
 

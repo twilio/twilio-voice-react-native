@@ -168,10 +168,18 @@ class NotificationUtility {
     Intent foregroundIntent = constructMessage(
       context,
       Constants.ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION,
-      Objects.requireNonNull(VoiceApplicationProxy.getMainActivityClass()),
+      NotificationTrampolineActivity.class,
       callRecord.getUuid());
-    PendingIntent piForegroundIntent = constructPendingIntentForActivity(
+    PendingIntent piForegroundIntent = constructPendingIntentForTrampoline(
       context, callRecord, foregroundIntent);
+    // Only the full-screen intent shows when locked. A tap on the lock screen asks for the unlock.
+    Intent fullScreenIntent = constructMessage(
+      context,
+      Constants.ACTION_FOREGROUND_AND_DEPRIORITIZE_INCOMING_CALL_NOTIFICATION,
+      NotificationFullScreenTrampolineActivity.class,
+      callRecord.getUuid());
+    PendingIntent piFullScreenIntent = constructPendingIntentForTrampoline(
+      context, callRecord, fullScreenIntent);
 
     // Carry the id so the service can still dismiss the notification after the call record is
     // evicted (for example, after process death); otherwise the accept/reject button lingers forever.
@@ -184,16 +192,16 @@ class NotificationUtility {
     PendingIntent piRejectIntent = constructPendingIntentForService(
       context, callRecord, rejectIntent);
 
-    // Accept targets the main activity, not VoiceService: it must foreground the in-call UI (a
-    // service cannot launch activities on Android 12+). VoiceActivityProxy forwards it to the
-    // service, extra intact.
+    // Accept targets the trampoline activity, not VoiceService, because a service cannot start
+    // activities on Android 12 and later. The trampoline forwards Accept to VoiceService with the
+    // notification id extra, and then starts the launcher activity.
     Intent acceptIntent = constructMessage(
       context,
       Constants.ACTION_ACCEPT_CALL,
-      Objects.requireNonNull(VoiceApplicationProxy.getMainActivityClass()),
+      NotificationTrampolineActivity.class,
       callRecord.getUuid());
     acceptIntent.putExtra(Constants.MSG_KEY_NOTIFICATION_ID, callRecord.getNotificationId());
-    PendingIntent piAcceptIntent = constructPendingIntentForActivity(
+    PendingIntent piAcceptIntent = constructPendingIntentForTrampoline(
       context, callRecord, acceptIntent);
 
     return constructNotificationBuilder(context, channelImportance)
@@ -201,7 +209,7 @@ class NotificationUtility {
       .setCategory(Notification.CATEGORY_CALL)
       .setAutoCancel(true)
       .setContentIntent(piForegroundIntent)
-      .setFullScreenIntent(piForegroundIntent, true)
+      .setFullScreenIntent(piFullScreenIntent, true)
       .addPerson(incomingCaller)
       .setStyle(NotificationCompat.CallStyle.forIncomingCall(
         incomingCaller, piRejectIntent, piAcceptIntent))
@@ -376,6 +384,17 @@ class NotificationUtility {
       getPendingIntentRequestCode(callRecord),
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  /**
+   * Builds an incoming call PendingIntent to the trampoline. Throws NullPointerException when no
+   * launcher activity resolves.
+   */
+  private static PendingIntent constructPendingIntentForTrampoline(@NonNull Context context,
+                                                                   @NonNull final CallRecord callRecord,
+                                                                   @NonNull final Intent intent) {
+    Objects.requireNonNull(VoiceApplicationProxy.getMainActivityClass());
+    return constructPendingIntentForActivity(context, callRecord, intent);
   }
 
   private static PendingIntent constructPendingIntentForService(@NonNull Context context,

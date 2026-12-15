@@ -18,13 +18,32 @@ import java.lang.ref.WeakReference;
 class JSEventEmitter {
   private static final SDKLog logger = new SDKLog(JSEventEmitter.class);
   private WeakReference<ReactApplicationContext> context = new WeakReference<>(null);
+  private volatile WeakReference<TwilioVoiceReactNativeModule> module = new WeakReference<>(null);
 
   public void setContext(ReactApplicationContext context) {
     this.context = new WeakReference<>(context);
   }
+
+  public synchronized void setModule(TwilioVoiceReactNativeModule module) {
+    this.module = new WeakReference<>(module);
+  }
+
+  /**
+   * Clears the module only if the module is still the current one, so an old
+   * module that is invalidated late does not clear a newer module.
+   */
+  public synchronized void clearModule(TwilioVoiceReactNativeModule module) {
+    if (this.module.get() == module) {
+      this.module = new WeakReference<>(null);
+    }
+  }
+
   public void sendEvent(String eventName, @Nullable WritableMap params) {
     logger.debug("sendEvent " + eventName + " params " + params);
-    if ((null != context.get()) &&
+    final TwilioVoiceReactNativeModule currentModule = module.get();
+    if (null != currentModule && currentModule.canEmitScopeEvent()) {
+      currentModule.emitScopeEvent(eventName, params);
+    } else if ((null != context.get()) &&
         context.get().hasActiveReactInstance()) {
       context.get()
         .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)

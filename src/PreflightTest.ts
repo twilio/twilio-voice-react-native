@@ -283,7 +283,11 @@ export class PreflightTest extends EventEmitter {
     // before flushing
     if (common.Platform.OS === 'ios') {
       common.setTimeout(() => {
-        common.NativeModule.preflightTest_flushEvents();
+        settleNativePromise(
+          common.NativeModule.preflightTest_flushEvents()
+        ).catch((error) => {
+          console.warn('Failed to flush PreflightTest events.', error);
+        });
       });
     }
   }

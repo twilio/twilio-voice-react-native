@@ -31,5 +31,9 @@ target 'TwilioVoiceExampleNewArch' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # Fails the SDK pod build on a missing, renamed or mistyped spec method.
+    require_relative '../../scripts/spec_conformance_errors'
+    add_spec_conformance_errors(installer)
   end
 end

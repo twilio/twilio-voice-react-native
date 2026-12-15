@@ -106,6 +106,12 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }
+    // The package check builds a second release APK with InitializationProvider removed.
+    sourceSets {
+        if (project.hasProperty("packageCheckNoProvider")) {
+            release.manifest.srcFile "src/noProvider/AndroidManifest.xml"
+        }
+    }
 }
 
 dependencies {
