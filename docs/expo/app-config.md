@@ -43,12 +43,14 @@ In `app.json` or `app.config.js`:
 ### 3. Add your Firebase configuration, for Android
 
 Android push notifications require a Firebase project. Set `android.googleServicesFile` so Expo
-installs your `google-services.json` and applies the Google Services Gradle plugin:
+installs your `google-services.json` and applies the Google Services Gradle plugin. Also set
+`android.package`:
 
 ```json
 {
   "expo": {
     "android": {
+      "package": "com.example.voiceapp",
       "googleServicesFile": "./google-services.json"
     }
   }
@@ -59,7 +61,8 @@ This is required. Without it, incoming calls will not reach the device.
 
 The `android.package` value in your app config must match the package name of the Android app that
 is registered in your Firebase project, which is the `package_name` value in `google-services.json`.
-When the values differ, the Google Services Gradle plugin fails the Android build.
+Replace `com.example.voiceapp` with that package name. When the values differ, the Google Services
+Gradle plugin fails the Android build.
 
 The SDK declares the Android permissions that it needs, so `app.json` does not need an
 `android.permissions` entry for calling.

@@ -79,7 +79,7 @@ Build verification for 1.9.0:
 React Native 0.89, which is bare 0.89.0 and Expo SDK 59, builds on iOS. On Android, React Native 0.89
 builds only with a workaround. See [Known Issues](./KNOWN_ISSUES.md).
 
-Run verification for 1.9.0-rc1. An app that uses the SDK was installed, and placed and received calls:
+Run verification for 1.9.0. An app that uses the SDK was installed, and placed and received calls:
 
 | Configuration | Versions |
 | --- | --- |

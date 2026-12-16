@@ -30,6 +30,10 @@ In Xcode, your application will need to define the following capabilities in ord
 
 - Push Notifications
 
+- Microphone usage description (`NSMicrophoneUsageDescription`)
+
+iOS shows the `NSMicrophoneUsageDescription` string in the microphone permission prompt, and iOS terminates an application that requests microphone access without the key. Describe why your application uses the microphone, for example "This app uses the microphone for voice calls." App Review can reject an application whose usage string does not explain the use.
+
 ## Wrapping Up
 Once the above has been implemented in your application, the Twilio Voice React Native SDK is ready for usage on iOS platforms.
 
