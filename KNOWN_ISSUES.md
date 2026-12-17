@@ -32,7 +32,7 @@ there.
 ## Android release builds with R8 crash on incoming calls
 On Android, an application that builds a release with R8 enabled crashes on
 the first incoming call, and no incoming call notification appears. This was
-observed with 1.9.0-rc1. The issue has not been checked on earlier versions.
+observed with 1.9.0. The issue has not been checked on earlier versions.
 
 ## Selecting the speaker without a call on iOS
 On iOS, `AudioDevice.select()` rejects when the selected audio device is the
@@ -43,4 +43,4 @@ case without routing to the speaker. Select the speaker during a call instead.
 ## Selecting the earpiece with a Bluetooth headset on iOS
 On iOS, selecting the earpiece audio device keeps the audio on a connected
 Bluetooth headset. The CallKit audio picker can route the audio to the
-earpiece. This was observed with 1.9.0-rc1.
+earpiece. This was observed with 1.9.0.
