@@ -9,12 +9,13 @@
 
 - **TurboModules.** The SDK now runs as a TurboModule on the React Native New
   Architecture, which is the default from React Native 0.76. Earlier versions
-  ran as a legacy native module through the New Architecture interop layer.
-  Version 1.9.0 requires React Native 0.76 or later.
+  used React Native's legacy native module API, which React Native has
+  deprecated, and relied on the New Architecture interop layer to run. Version
+  1.9.0 no longer depends on that interop layer.
 - **Android setup without code changes.** The Android SDK now sets itself up
-  when the application starts. It is no longer needed or recommended for
-  applications to manually set up the `VoiceApplicationProxy` and
-  `VoiceActivityProxy` in `MainApplication` and `MainActivity`.
+  when the application starts. Applications no longer need to manually set up
+  the `VoiceApplicationProxy` and `VoiceActivityProxy` in `MainApplication`
+  and `MainActivity`.
 
 ## Upgrading to 1.9.0
 
